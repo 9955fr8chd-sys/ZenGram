@@ -2,6 +2,10 @@ name: Build ZenGram
 on:
   workflow_dispatch:
     inputs:
+      release:
+        description: "Выложить релиз для людей (только для готовой версии)"
+        type: boolean
+        default: false
       notes:
         description: "Что нового (текст для релиза)"
         required: false
@@ -376,6 +380,7 @@ jobs:
 
           public class ZenUpdate {
               private static boolean checked;
+              private static final String RELEASES = "https://github.com/9955fr8chd-sys/ZenGram/releases/latest";
 
               public static void check(final android.app.Activity activity) {
                   if (checked) return;
@@ -386,6 +391,11 @@ jobs:
 
               public static void manual(final android.app.Activity activity) {
                   run(activity, true);
+              }
+
+              public static void preview(final android.app.Activity activity) {
+                  boolean ru = "ru".equals(java.util.Locale.getDefault().getLanguage());
+                  show(activity, "v0.1." + (ZenGramBadge.BUILD + 1), ru ? "Так выглядит окно обновления. Здесь будет ваш текст «Что нового»: новые функции, исправления и всё остальное." : "This is how the update window looks. Your release notes will be shown here.", RELEASES);
               }
 
               private static void toast(final String text) {
@@ -421,7 +431,7 @@ jobs:
                               org.json.JSONObject j = new org.json.JSONObject(sb.toString());
                               final String tag = j.optString("tag_name", "");
                               final String body = j.optString("body", "");
-                              final String url = j.optString("html_url", "https://github.com/9955fr8chd-sys/ZenGram/releases/latest");
+                              final String url = j.optString("html_url", RELEASES);
                               int dot = tag.lastIndexOf('.');
                               if (dot < 0) return;
                               int n = Integer.parseInt(tag.substring(dot + 1).trim());
@@ -448,20 +458,108 @@ jobs:
                   try {
                       if (a == null || a.isFinishing()) return;
                       boolean ru = "ru".equals(java.util.Locale.getDefault().getLanguage());
-                      String msg = (ru ? "Вышла новая версия " : "New version ") + tag;
-                      if (body != null && body.trim().length() > 0) msg = msg + "\n\n" + body.trim();
-                      new android.app.AlertDialog.Builder(a)
-                          .setTitle("ZenGram")
-                          .setMessage(msg)
-                          .setPositiveButton(ru ? "Скачать" : "Download", new android.content.DialogInterface.OnClickListener() {
-                              @Override public void onClick(android.content.DialogInterface d, int w) {
-                                  try {
-                                      a.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)));
-                                  } catch (Throwable ignore) {}
-                              }
-                          })
-                          .setNegativeButton(ru ? "Позже" : "Later", null)
-                          .show();
+                      final android.app.Dialog dlg = new android.app.Dialog(a);
+                      dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+
+                      android.widget.LinearLayout root = new android.widget.LinearLayout(a);
+                      root.setOrientation(android.widget.LinearLayout.VERTICAL);
+                      root.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+                      root.setPadding(AndroidUtilities.dp(22), AndroidUtilities.dp(28), AndroidUtilities.dp(22), AndroidUtilities.dp(20));
+                      android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[]{0xFF140B30, 0xFF35197A});
+                      bg.setCornerRadius(AndroidUtilities.dp(28));
+                      root.setBackground(bg);
+
+                      android.widget.ImageView icon = new android.widget.ImageView(a);
+                      android.graphics.drawable.GradientDrawable ib = new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[]{0xFFA55CFF, 0xFF5A22D6});
+                      ib.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+                      icon.setBackground(ib);
+                      icon.setImageResource(R.drawable.zen_settings_icon);
+                      icon.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(14), AndroidUtilities.dp(14), AndroidUtilities.dp(14));
+                      root.addView(icon, new android.widget.LinearLayout.LayoutParams(AndroidUtilities.dp(76), AndroidUtilities.dp(76)));
+
+                      android.widget.TextView title = new android.widget.TextView(a);
+                      title.setText(ru ? "Вышла новая версия" : "New version available");
+                      title.setTextColor(0xFFFFFFFF);
+                      title.setTextSize(21);
+                      title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                      title.setGravity(android.view.Gravity.CENTER);
+                      android.widget.LinearLayout.LayoutParams tl = new android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+                      tl.topMargin = AndroidUtilities.dp(16);
+                      root.addView(title, tl);
+
+                      android.widget.TextView pill = new android.widget.TextView(a);
+                      pill.setText("ZenGram " + tag);
+                      pill.setTextColor(0xFFD9C8FF);
+                      pill.setTextSize(13);
+                      pill.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                      pill.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(5), AndroidUtilities.dp(12), AndroidUtilities.dp(5));
+                      android.graphics.drawable.GradientDrawable pb = new android.graphics.drawable.GradientDrawable();
+                      pb.setColor(0x33FFFFFF);
+                      pb.setCornerRadius(AndroidUtilities.dp(20));
+                      pill.setBackground(pb);
+                      android.widget.LinearLayout.LayoutParams pl = new android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+                      pl.topMargin = AndroidUtilities.dp(10);
+                      root.addView(pill, pl);
+
+                      if (body != null && body.trim().length() > 0) {
+                          android.widget.TextView notes = new android.widget.TextView(a);
+                          notes.setText(body.trim());
+                          notes.setTextColor(0xFFE6DDFF);
+                          notes.setTextSize(15);
+                          notes.setGravity(android.view.Gravity.CENTER);
+                          notes.setMaxLines(8);
+                          notes.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                          android.widget.LinearLayout.LayoutParams nl = new android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+                          nl.topMargin = AndroidUtilities.dp(16);
+                          root.addView(notes, nl);
+                      }
+
+                      android.widget.TextView ok = new android.widget.TextView(a);
+                      ok.setText(ru ? "Скачать" : "Download");
+                      ok.setTextColor(0xFFFFFFFF);
+                      ok.setTextSize(16);
+                      ok.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                      ok.setGravity(android.view.Gravity.CENTER);
+                      ok.setPadding(0, AndroidUtilities.dp(14), 0, AndroidUtilities.dp(14));
+                      android.graphics.drawable.GradientDrawable ob = new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFFA55CFF, 0xFF6C34F0});
+                      ob.setCornerRadius(AndroidUtilities.dp(16));
+                      ok.setBackground(ob);
+                      ok.setOnClickListener(new android.view.View.OnClickListener() {
+                          @Override public void onClick(android.view.View v) {
+                              try {
+                                  a.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)));
+                              } catch (Throwable ignore) {}
+                              try {
+                                  dlg.dismiss();
+                              } catch (Throwable ignore) {}
+                          }
+                      });
+                      android.widget.LinearLayout.LayoutParams okl = new android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+                      okl.topMargin = AndroidUtilities.dp(22);
+                      root.addView(ok, okl);
+
+                      android.widget.TextView later = new android.widget.TextView(a);
+                      later.setText(ru ? "Позже" : "Later");
+                      later.setTextColor(0xFFB9A8E8);
+                      later.setTextSize(15);
+                      later.setGravity(android.view.Gravity.CENTER);
+                      later.setPadding(0, AndroidUtilities.dp(12), 0, AndroidUtilities.dp(4));
+                      later.setOnClickListener(new android.view.View.OnClickListener() {
+                          @Override public void onClick(android.view.View v) {
+                              try {
+                                  dlg.dismiss();
+                              } catch (Throwable ignore) {}
+                          }
+                      });
+                      root.addView(later, new android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+
+                      dlg.setContentView(root);
+                      dlg.show();
+                      android.view.Window w = dlg.getWindow();
+                      if (w != null) {
+                          w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+                          w.setLayout((int) (a.getResources().getDisplayMetrics().widthPixels * 0.88f), android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+                      }
                   } catch (Throwable ignore) {}
               }
           }
@@ -552,7 +650,12 @@ jobs:
 
                   list.addView(label(context, ru() ? "Ссылки" : "Links"));
                   final Context ctx = context;
-                  list.addView(button(context, ru() ? "Проверить обновление сейчас" : "Check for updates now", v -> ZenUpdate.manual(getParentActivity())));
+                  TextView chk = button(context, ru() ? "Проверить обновление сейчас" : "Check for updates now", v -> ZenUpdate.manual(getParentActivity()));
+                  chk.setOnLongClickListener(v -> {
+                      ZenUpdate.preview(getParentActivity());
+                      return true;
+                  });
+                  list.addView(chk);
                   list.addView(button(context, ru() ? "Страница версий на GitHub" : "Releases page on GitHub", v -> Browser.openUrl(ctx, "https://github.com/9955fr8chd-sys/ZenGram/releases/latest")));
                   list.addView(button(context, ru() ? "Создатель: @c1csy" : "Creator: @c1csy", v -> Browser.openUrl(ctx, "https://t.me/c1csy")));
 
@@ -688,6 +791,7 @@ jobs:
           name: ZenGram-apk
           path: TMessagesProj_App/build/outputs/apk/**/*.apk
       - name: Publish GitHub release
+        if: ${{ inputs.release }}
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: ${{ github.event.inputs.notes }}
