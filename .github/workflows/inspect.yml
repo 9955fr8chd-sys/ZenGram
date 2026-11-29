@@ -6,15 +6,41 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Print settings list start
+      - name: Print code
         run: |
-          F=TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
-          show() { awk -v a="$2" -v b="$3" 'NR>=a && NR<=b {printf "%d: %s\n", NR, $0}' "$1" | cut -c1-200 | fold -s -w 52; }
-          N=$(grep -n 'R.drawable.settings_features' $F | head -1 | cut -d: -f1)
-          S=$(awk -v n=$N 'NR<=n && /^    (private|public|protected)[^=;]*\(.*\)[ ]*\{/ {l=NR} END{print l}' $F)
+          J=TMessagesProj/src/main/java/org/telegram
+          U=$J/ui
+          f() { cut -c1-190 | fold -s -w 52; }
+          show() { awk -v a="$2" -v b="$3" 'NR>=a && NR<=b {printf "%d: %s\n", NR, $0}' "$1" | cut -c1-190 | fold -s -w 52; }
           {
-            echo "## A. start of items method (line $S)"
+            echo "## A. stories cell"
             echo '```'
-            show $F $S $((S+40))
+            grep -n 'dialogStoriesCellVisible *=\|progressToDialogStoriesCell *=\|dialogStoriesCell *= *new' $U/DialogsActivity.java | f | head -20
+            echo '```'
+            echo "## B. app icons"
+            echo '```'
+            F=$(find TMessagesProj/src/main/java -name LauncherIconController.java | head -1)
+            echo $F
+            grep -n -i 'premium\|public static\|enum \|available\|locked' $F | f | head -40
+            echo '```'
+            echo "## C. bottom bar files"
+            echo '```'
+            find TMessagesProj/src/main/java \( -iname '*bottom*' -o -iname '*tabs*' \) | head -20
+            echo '```'
+            echo "## D. sendRequest"
+            echo '```'
+            F=$(find TMessagesProj/src/main/java -name ConnectionsManager.java | head -1)
+            echo $F
+            N=$(grep -n 'public int sendRequest(' $F | head -1 | cut -d: -f1)
+            show $F $N $((N+24))
+            echo '```'
+            echo "## E. ghost mode requests"
+            echo '```'
+            grep -rln 'TL_account_updateStatus\|TL_messages_readHistory\|TL_messages_setTyping\|TL_stories_readStories\|TL_channels_readHistory' --include=*.java $J | head -20
+            grep -rn 'TL_account_updateStatus()\|TL_messages_setTyping()\|TL_stories_readStories()' --include=*.java $J | f | head -12
+            echo '```'
+            echo "## F. settings items"
+            echo '```'
+            grep -n 'SettingCell.Factory.of(' $U/SettingsActivity.java | cut -c1-150 | fold -s -w 52 | head -40
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
