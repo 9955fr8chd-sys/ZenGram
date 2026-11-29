@@ -376,6 +376,31 @@ jobs:
           '''
           open(J + 'messenger/Zen.java', 'w', encoding='utf-8').write(ZEN)
 
+          GHOST = r'''package org.telegram.messenger;
+
+          public class ZenGhost {
+              public static boolean block(Object o) {
+                  try {
+                      if (o == null) return false;
+                      String n = o.getClass().getName().toLowerCase();
+                      if (n.indexOf("updatestatus") >= 0 && n.indexOf("account") >= 0) {
+                          if (!Zen.get("ghost_online", false)) return false;
+                          try {
+                              return !o.getClass().getField("offline").getBoolean(o);
+                          } catch (Throwable t) {
+                              return true;
+                          }
+                      }
+                      if (n.indexOf("readhistory") >= 0) return Zen.get("ghost_read", false);
+                      if (n.indexOf("settyping") >= 0) return Zen.get("ghost_typing", false);
+                      if (n.indexOf("readstories") >= 0 || n.indexOf("incrementstoryviews") >= 0) return Zen.get("ghost_stories", false);
+                  } catch (Throwable ignore) {}
+                  return false;
+              }
+          }
+          '''
+          open(J + 'messenger/ZenGhost.java', 'w', encoding='utf-8').write(GHOST)
+
           UPDATE = r'''package org.telegram.messenger;
 
           public class ZenUpdate {
@@ -648,6 +673,17 @@ jobs:
                   toggle(context, list, ru() ? "Проверять обновления" : "Check for updates", "update_check", true);
                   toggle(context, list, ru() ? "Значок создателя" : "Creator badge", "show_creator_badge", true);
 
+                  list.addView(label(context, ru() ? "Интерфейс (применяется после перезапуска)" : "Interface (applies after restart)"));
+                  toggle(context, list, ru() ? "Скрыть полосу историй" : "Hide stories bar", "hide_stories", false);
+                  toggle(context, list, ru() ? "Скрыть Premium, Business и подарок в настройках" : "Hide Premium, Business and gift in settings", "hide_premium_menu", false);
+
+                  list.addView(label(context, "Ghost Mode"));
+                  toggle(context, list, ru() ? "Скрывать «в сети»" : "Hide online status", "ghost_online", false);
+                  toggle(context, list, ru() ? "Не отмечать сообщения прочитанными" : "Do not mark messages as read", "ghost_read", false);
+                  toggle(context, list, ru() ? "Скрывать «печатает» и запись голосового" : "Hide typing and voice recording", "ghost_typing", false);
+                  toggle(context, list, ru() ? "Смотреть истории без отметки" : "View stories without a view mark", "ghost_stories", false);
+                  list.addView(label(context, ru() ? "Ghost Mode работает не на 100%: часть статусов сервер Telegram выставляет сам. Функция идёт вразрез с рекомендациями Telegram API, включайте на свой риск." : "Ghost Mode is not 100% effective: some statuses are set by Telegram servers. It goes against Telegram API guidelines, use at your own risk."));
+
                   list.addView(label(context, ru() ? "Ссылки" : "Links"));
                   final Context ctx = context;
                   TextView chk = button(context, ru() ? "Проверить обновление сейчас" : "Check for updates now", v -> ZenUpdate.manual(getParentActivity()));
@@ -687,8 +723,35 @@ jobs:
                   k1 = 1
                   where = 'fallback (low)'
           s, k2 = re.subn(r'(\n[ \t]*)(case 17:\s*showDialog\(AlertsCreator\.createSupportAlert)', lambda m: m.group(1) + 'case 77:' + m.group(1) + '    presentSettingFragment(new ZenSettingsActivity());' + m.group(1) + '    break;' + m.group(1) + m.group(2), s, count=1)
+          s, k3 = re.subn(r'if\s*\(\s*!getMessagesController\(\)\.(premiumFeaturesBlocked|premiumPurchaseBlocked)\(\)\s*\)\s*\{(\s*items\.add\(SettingCell)', lambda m: 'if (!getMessagesController().%s() && !org.telegram.messenger.Zen.get("hide_premium_menu", false)) {%s' % (m.group(1), m.group(2)), s)
           open(p, 'w', encoding='utf-8').write(s)
           print('SettingsActivity row:', k1, where, ', click:', k2)
+          print('settings premium items patched:', k3)
+
+          p = J + 'ui/DialogsActivity.java'
+          s = open(p, encoding='utf-8').read()
+          s, g2 = re.subn(r'dialogStoriesCellVisible\s*=\s*onlySelfStories\s*\|\|\s*newVisibility\s*;', 'dialogStoriesCellVisible = !org.telegram.messenger.Zen.get("hide_stories", false) && (onlySelfStories || newVisibility);', s)
+          open(p, 'w', encoding='utf-8').write(s)
+          print('stories visibility patched:', g2)
+
+          p = J + 'ui/LauncherIconController.java'
+          s = open(p, encoding='utf-8').read()
+          s, g3 = re.subn(r'this\.premium\s*=\s*premium\s*;', 'this.premium = false;', s)
+          open(p, 'w', encoding='utf-8').write(s)
+          print('launcher icons premium lock removed:', g3)
+          for lang in ['values', 'values-ru']:
+              try:
+                  t = open('TMessagesProj/src/main/res/%s/strings.xml' % lang, encoding='utf-8').read()
+                  print(lang, 'AppIcon strings:', re.findall(r'<string name="(AppIcon\w*)"[^>]*>([^<]*)</string>', t))
+              except Exception as e:
+                  print(lang, 'AppIcon strings: error', e)
+
+          p = J + 'tgnet/ConnectionsManager.java'
+          s = open(p, encoding='utf-8').read()
+          pat = re.compile(r'(public\s+int\s+sendRequest\(\s*(?:final\s+)?TLObject\s+(\w+)\s*,[^{;]*\)\s*\{)')
+          s, g1 = pat.subn(lambda m: m.group(1) + '\n if (org.telegram.messenger.ZenGhost.block(%s)) return 0;\n' % m.group(2), s)
+          open(p, 'w', encoding='utf-8').write(s)
+          print('ConnectionsManager sendRequest overloads patched:', g1)
 
           p = J + 'ui/LaunchActivity.java'
           s = open(p, encoding='utf-8').read()
