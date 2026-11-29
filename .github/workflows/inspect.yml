@@ -8,39 +8,16 @@ jobs:
       - uses: actions/checkout@v4
       - name: Print code
         run: |
-          J=TMessagesProj/src/main/java/org/telegram
-          U=$J/ui
-          f() { cut -c1-190 | fold -s -w 52; }
+          F=TMessagesProj/src/main/java/org/telegram/ui/MainTabsActivityController.java
           show() { awk -v a="$2" -v b="$3" 'NR>=a && NR<=b {printf "%d: %s\n", NR, $0}' "$1" | cut -c1-190 | fold -s -w 52; }
           {
-            echo "## A. stories cell"
+            echo "## A. MainTabsActivityController"
             echo '```'
-            grep -n 'dialogStoriesCellVisible *=\|progressToDialogStoriesCell *=\|dialogStoriesCell *= *new' $U/DialogsActivity.java | f | head -20
+            wc -l $F
+            grep -n 'class \|extends\|blur\|Blur\|alpha\|setBackground\|Paint\|Color' $F | cut -c1-190 | fold -s -w 52 | head -60
             echo '```'
-            echo "## B. app icons"
+            echo "## B. who draws the bar"
             echo '```'
-            F=$(find TMessagesProj/src/main/java -name LauncherIconController.java | head -1)
-            echo $F
-            grep -n -i 'premium\|public static\|enum \|available\|locked' $F | f | head -40
-            echo '```'
-            echo "## C. bottom bar files"
-            echo '```'
-            find TMessagesProj/src/main/java \( -iname '*bottom*' -o -iname '*tabs*' \) | head -20
-            echo '```'
-            echo "## D. sendRequest"
-            echo '```'
-            F=$(find TMessagesProj/src/main/java -name ConnectionsManager.java | head -1)
-            echo $F
-            N=$(grep -n 'public int sendRequest(' $F | head -1 | cut -d: -f1)
-            show $F $N $((N+24))
-            echo '```'
-            echo "## E. ghost mode requests"
-            echo '```'
-            grep -rln 'TL_account_updateStatus\|TL_messages_readHistory\|TL_messages_setTyping\|TL_stories_readStories\|TL_channels_readHistory' --include=*.java $J | head -20
-            grep -rn 'TL_account_updateStatus()\|TL_messages_setTyping()\|TL_stories_readStories()' --include=*.java $J | f | head -12
-            echo '```'
-            echo "## F. settings items"
-            echo '```'
-            grep -n 'SettingCell.Factory.of(' $U/SettingsActivity.java | cut -c1-150 | fold -s -w 52 | head -40
+            grep -rln 'MainTabsActivityController\|FloatingBottomBar\|bottomTabs' --include=*.java TMessagesProj/src/main/java | head -12
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
