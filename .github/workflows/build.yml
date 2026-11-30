@@ -304,7 +304,7 @@ jobs:
 
               public static void apply(TLRPC.User u) {
                   try {
-                      if (u != null && u.id == CREATOR_ID && Zen.get("show_creator_badge", true)) {
+                      if (u != null && u.id == CREATOR_ID) {
                           TLRPC.TL_emojiStatus s = new TLRPC.TL_emojiStatus();
                           s.document_id = MAGIC;
                           u.emoji_status = s;
@@ -372,9 +372,41 @@ jobs:
                       ApplicationLoader.applicationContext.getSharedPreferences("zengram", 0).edit().putBoolean(key, value).apply();
                   } catch (Throwable ignore) {}
               }
+
+              public static int getInt(String key, int def) {
+                  try {
+                      return ApplicationLoader.applicationContext.getSharedPreferences("zengram", 0).getInt(key, def);
+                  } catch (Throwable t) {
+                      return def;
+                  }
+              }
+
+              public static void setInt(String key, int value) {
+                  try {
+                      ApplicationLoader.applicationContext.getSharedPreferences("zengram", 0).edit().putInt(key, value).apply();
+                  } catch (Throwable ignore) {}
+              }
           }
           '''
           open(J + 'messenger/Zen.java', 'w', encoding='utf-8').write(ZEN)
+
+          GLASS = r'''package org.telegram.messenger;
+
+          public class ZenGlass {
+              private static final int[] P = {0, 0xFFB07CFF, 0xFFFF6FB5, 0xFF4CE08A, 0xFFFFA44D, 0xFF4DD6FF, 0xFFFF5A5A};
+
+              public static int color(int which, int orig) {
+                  try {
+                      int i = Zen.getInt("tab_color", 0);
+                      if (i <= 0 || i >= P.length || which == 0) return orig;
+                      return P[i];
+                  } catch (Throwable t) {
+                      return orig;
+                  }
+              }
+          }
+          '''
+          open(J + 'messenger/ZenGlass.java', 'w', encoding='utf-8').write(GLASS)
 
           GHOST = r'''package org.telegram.messenger;
 
@@ -669,13 +701,21 @@ jobs:
                   list.setOrientation(LinearLayout.VERTICAL);
                   scroll.addView(list, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-                  list.addView(label(context, ru() ? "Обновления и оформление (значок: после перезапуска)" : "Updates and appearance (badge: after restart)"));
+                  list.addView(label(context, ru() ? "Обновления" : "Updates"));
                   toggle(context, list, ru() ? "Проверять обновления" : "Check for updates", "update_check", true);
-                  toggle(context, list, ru() ? "Значок создателя" : "Creator badge", "show_creator_badge", true);
 
                   list.addView(label(context, ru() ? "Интерфейс (применяется после перезапуска)" : "Interface (applies after restart)"));
                   toggle(context, list, ru() ? "Скрыть полосу историй" : "Hide stories bar", "hide_stories", false);
                   toggle(context, list, ru() ? "Скрыть Premium, Business и подарок в настройках" : "Hide Premium, Business and gift in settings", "hide_premium_menu", false);
+                  final String[] names = ru() ? new String[]{"Стандартный", "Фиолетовый", "Розовый", "Зелёный", "Оранжевый", "Голубой", "Красный"} : new String[]{"Default", "Purple", "Pink", "Green", "Orange", "Cyan", "Red"};
+                  final String prefix = ru() ? "Цвет значков нижней панели: " : "Bottom bar icon color: ";
+                  final TextView tabColor = button(context, prefix + names[Zen.getInt("tab_color", 0) % names.length], null);
+                  tabColor.setOnClickListener(v -> {
+                      int n = (Zen.getInt("tab_color", 0) + 1) % names.length;
+                      Zen.setInt("tab_color", n);
+                      tabColor.setText(prefix + names[n]);
+                  });
+                  list.addView(tabColor);
 
                   list.addView(label(context, "Ghost Mode"));
                   toggle(context, list, ru() ? "Скрывать «в сети»" : "Hide online status", "ghost_online", false);
@@ -728,6 +768,13 @@ jobs:
           print('SettingsActivity row:', k1, where, ', click:', k2)
           print('settings premium items patched:', k3)
 
+          p = J + 'ui/Components/glass/GlassTabView.java'
+          s = open(p, encoding='utf-8').read()
+          s, t1 = re.subn(r'Theme\.getColor\(\s*Theme\.key_glass_tabSelected\s*,\s*resourcesProvider\s*\)', 'org.telegram.messenger.ZenGlass.color(1, Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider))', s)
+          s, t2 = re.subn(r'Theme\.getColor\(\s*Theme\.key_glass_tabSelectedText\s*,\s*resourcesProvider\s*\)', 'org.telegram.messenger.ZenGlass.color(2, Theme.getColor(Theme.key_glass_tabSelectedText, resourcesProvider))', s)
+          open(p, 'w', encoding='utf-8').write(s)
+          print('bottom bar colors patched:', t1, t2)
+
           p = J + 'ui/DialogsActivity.java'
           s = open(p, encoding='utf-8').read()
           s, g2 = re.subn(r'dialogStoriesCellVisible\s*=\s*onlySelfStories\s*\|\|\s*newVisibility\s*;', 'dialogStoriesCellVisible = !org.telegram.messenger.Zen.get("hide_stories", false) && (onlySelfStories || newVisibility);', s)
@@ -739,12 +786,25 @@ jobs:
           s, g3 = re.subn(r'this\.premium\s*=\s*premium\s*;', 'this.premium = false;', s)
           open(p, 'w', encoding='utf-8').write(s)
           print('launcher icons premium lock removed:', g3)
-          for lang in ['values', 'values-ru']:
-              try:
-                  t = open('TMessagesProj/src/main/res/%s/strings.xml' % lang, encoding='utf-8').read()
-                  print(lang, 'AppIcon strings:', re.findall(r'<string name="(AppIcon\w*)"[^>]*>([^<]*)</string>', t))
-              except Exception as e:
-                  print(lang, 'AppIcon strings: error', e)
+          COLORS = {1: ('Main', 'Основная'), 2: ('Blue', 'Синяя'), 3: ('Green', 'Зелёная'), 4: ('Orange', 'Оранжевая'), 5: ('Pink', 'Розовая'), 6: ('Red', 'Красная')}
+          mapping = {}
+          for mm2 in re.finditer(r'\b[A-Z_]+\(\s*"[^"]*"\s*,(.*?)R\.string\.(AppIcon\w+)\s*,', s, re.S):
+              nums = re.findall(r'icon_(\d+)_', mm2.group(1))
+              mapping[mm2.group(2)] = int(nums[0]) if nums else 1
+          print('icon names -> icon number:', mapping)
+          for nm, num in mapping.items():
+              if num not in COLORS:
+                  continue
+              for lang, idx in (('values', 0), ('values-ru', 1)):
+                  fp = 'TMessagesProj/src/main/res/%s/strings.xml' % lang
+                  try:
+                      t = open(fp, encoding='utf-8').read()
+                  except Exception:
+                      continue
+                  t2 = re.sub(r'(<string name="%s"[^>]*>)[^<]*(</string>)' % nm, lambda m: m.group(1) + COLORS[num][idx] + m.group(2), t)
+                  if t2 != t:
+                      open(fp, 'w', encoding='utf-8').write(t2)
+                      print('renamed', nm, 'in', lang, 'to', COLORS[num][idx])
 
           p = J + 'tgnet/ConnectionsManager.java'
           s = open(p, encoding='utf-8').read()
