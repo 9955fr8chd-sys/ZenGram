@@ -9,29 +9,18 @@ jobs:
       - name: Print code
         run: |
           J=TMessagesProj/src/main/java/org/telegram
-          G=$J/ui/Components/glass
           f() { cut -c1-190 | fold -s -w 52; }
-          show() { awk -v a="$2" -v b="$3" 'NR>=a && NR<=b {printf "%d: %s\n", NR, $0}' "$1" | cut -c1-190 | fold -s -w 52; }
           {
-            echo "## A. GlassTabsView"
+            echo "## A. MainTabsLayout"
             echo '```'
-            wc -l $G/GlassTabsView.java
-            grep -n 'class \|public GlassTabsView\|Blur\|blur\|alpha\|Alpha\|Color\|Paint\|onDraw\|dispatchDraw\|setBackground\|key_glass\|float \|int ' $G/GlassTabsView.java | f | head -70
+            F=$(find $J -name MainTabsLayout.java | head -1)
+            echo $F
+            wc -l $F
+            grep -n 'class \|Blur\|blur\|alpha\|Alpha\|Paint\|setBackground\|key_glass\|dispatchDraw\|onDraw' $F | f | head -50
             echo '```'
-            echo "## B. GlassTabView"
+            echo "## B. blur3 colors"
             echo '```'
-            grep -n 'class \|Blur\|blur\|alpha\|Alpha\|setColor\|key_glass\|onDraw' $G/GlassTabView.java | f | head -30
-            echo '```'
-            echo "## C. who makes the bar"
-            echo '```'
-            grep -rn 'new GlassTabsView\|GlassTabsView ' --include=*.java $J | f | head -10
-            echo '```'
-            echo "## D. glass theme keys"
-            echo '```'
-            grep -n 'key_glass_' $J/ui/ActionBar/Theme.java | cut -c1-120 | head -24
-            echo '```'
-            echo "## E. app icon names"
-            echo '```'
-            grep -n 'AppIcon' TMessagesProj/src/main/res/values/strings.xml TMessagesProj/src/main/res/values-ru/strings.xml | cut -c1-170 | f | head -24
+            ls $J/ui/Components/blur3/drawable/color 2>/dev/null | head -20
+            grep -rn 'class BlurredBackgroundColorProviderThemed' -A12 --include=*.java $J | f | head -30
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
