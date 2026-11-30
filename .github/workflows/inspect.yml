@@ -9,22 +9,29 @@ jobs:
       - name: Print code
         run: |
           J=TMessagesProj/src/main/java/org/telegram
+          G=$J/ui/Components/glass
           f() { cut -c1-190 | fold -s -w 52; }
+          show() { awk -v a="$2" -v b="$3" 'NR>=a && NR<=b {printf "%d: %s\n", NR, $0}' "$1" | cut -c1-190 | fold -s -w 52; }
           {
-            echo "## A. stub file"
+            echo "## A. GlassTabsView"
             echo '```'
-            cat $J/ui/MainTabsActivityController.java | f
+            wc -l $G/GlassTabsView.java
+            grep -n 'class \|public GlassTabsView\|Blur\|blur\|alpha\|Alpha\|Color\|Paint\|onDraw\|dispatchDraw\|setBackground\|key_glass\|float \|int ' $G/GlassTabsView.java | f | head -70
             echo '```'
-            echo "## B. files with tab labels"
+            echo "## B. GlassTabView"
             echo '```'
-            grep -rl 'R.string.Contacts' --include=*.java $J | xargs -r grep -l 'R.string.Settings' | xargs -r grep -l 'R.string.Profile\|R.string.FilterChats\|R.string.Chats' | head -12
+            grep -n 'class \|Blur\|blur\|alpha\|Alpha\|setColor\|key_glass\|onDraw' $G/GlassTabView.java | f | head -30
             echo '```'
-            echo "## C. who uses MainTabs"
+            echo "## C. who makes the bar"
             echo '```'
-            grep -rn 'MainTabs' --include=*.java $J | f | head -20
+            grep -rn 'new GlassTabsView\|GlassTabsView ' --include=*.java $J | f | head -10
             echo '```'
-            echo "## D. blur in bar"
+            echo "## D. glass theme keys"
             echo '```'
-            grep -rln 'class [A-Za-z]*Tab[A-Za-z]*View\|class [A-Za-z]*NavigationBar\|class [A-Za-z]*MainTabs' --include=*.java $J | head -12
+            grep -n 'key_glass_' $J/ui/ActionBar/Theme.java | cut -c1-120 | head -24
+            echo '```'
+            echo "## E. app icon names"
+            echo '```'
+            grep -n 'AppIcon' TMessagesProj/src/main/res/values/strings.xml TMessagesProj/src/main/res/values-ru/strings.xml | cut -c1-170 | f | head -24
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
