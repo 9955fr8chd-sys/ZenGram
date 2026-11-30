@@ -8,16 +8,23 @@ jobs:
       - uses: actions/checkout@v4
       - name: Print code
         run: |
-          F=TMessagesProj/src/main/java/org/telegram/ui/MainTabsActivityController.java
-          show() { awk -v a="$2" -v b="$3" 'NR>=a && NR<=b {printf "%d: %s\n", NR, $0}' "$1" | cut -c1-190 | fold -s -w 52; }
+          J=TMessagesProj/src/main/java/org/telegram
+          f() { cut -c1-190 | fold -s -w 52; }
           {
-            echo "## A. MainTabsActivityController"
+            echo "## A. stub file"
             echo '```'
-            wc -l $F
-            grep -n 'class \|extends\|blur\|Blur\|alpha\|setBackground\|Paint\|Color' $F | cut -c1-190 | fold -s -w 52 | head -60
+            cat $J/ui/MainTabsActivityController.java | f
             echo '```'
-            echo "## B. who draws the bar"
+            echo "## B. files with tab labels"
             echo '```'
-            grep -rln 'MainTabsActivityController\|FloatingBottomBar\|bottomTabs' --include=*.java TMessagesProj/src/main/java | head -12
+            grep -rl 'R.string.Contacts' --include=*.java $J | xargs -r grep -l 'R.string.Settings' | xargs -r grep -l 'R.string.Profile\|R.string.FilterChats\|R.string.Chats' | head -12
+            echo '```'
+            echo "## C. who uses MainTabs"
+            echo '```'
+            grep -rn 'MainTabs' --include=*.java $J | f | head -20
+            echo '```'
+            echo "## D. blur in bar"
+            echo '```'
+            grep -rln 'class [A-Za-z]*Tab[A-Za-z]*View\|class [A-Za-z]*NavigationBar\|class [A-Za-z]*MainTabs' --include=*.java $J | head -12
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
