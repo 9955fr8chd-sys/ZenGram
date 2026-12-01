@@ -9,18 +9,19 @@ jobs:
       - name: Print code
         run: |
           J=TMessagesProj/src/main/java/org/telegram
-          f() { cut -c1-190 | fold -s -w 52; }
+          C=$J/ui/Components/blur3/drawable/color
+          f() { cut -c1-200 | fold -s -w 52; }
           {
-            echo "## A. MainTabsLayout"
+            echo "## A. ColorProviderThemed (whole file)"
             echo '```'
-            F=$(find $J -name MainTabsLayout.java | head -1)
-            echo $F
-            wc -l $F
-            grep -n 'class \|Blur\|blur\|alpha\|Alpha\|Paint\|setBackground\|key_glass\|dispatchDraw\|onDraw' $F | f | head -50
+            cat $C/BlurredBackgroundColorProviderThemed.java | f
             echo '```'
-            echo "## B. blur3 colors"
+            echo "## B. interface"
             echo '```'
-            ls $J/ui/Components/blur3/drawable/color 2>/dev/null | head -20
-            grep -rn 'class BlurredBackgroundColorProviderThemed' -A12 --include=*.java $J | f | head -30
+            cat $C/BlurredBackgroundColorProvider.java | f | head -30
+            echo '```'
+            echo "## C. where Themed provider is created"
+            echo '```'
+            grep -rn 'new BlurredBackgroundColorProviderThemed(' --include=*.java $J | f | head -16
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
