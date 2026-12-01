@@ -9,27 +9,24 @@ jobs:
       - name: Print code
         run: |
           J=TMessagesProj/src/main/java/org/telegram
-          f() { cut -c1-190 | fold -s -w 52; }
+          M=$J/messenger/MessagesController.java
           show() { awk -v a="$2" -v b="$3" 'NR>=a && NR<=b {printf "%d: %s\n", NR, $0}' "$1" | cut -c1-190 | fold -s -w 52; }
+          f() { cut -c1-190 | fold -s -w 52; }
           {
-            echo "## A. delete messages in storage"
+            echo "## A. delete handlers"
             echo '```'
-            grep -n 'markMessagesAsDeleted\|public void deleteMessages\|markMessagesAsDeletedInternal\|removeDeletedMessages' $J/messenger/MessagesStorage.java $J/messenger/MessagesController.java | f | head -24
+            for N in $(grep -n 'instanceof TL_update.TL_updateDeleteMessages' $M | cut -d: -f1 | tail -2); do show $M $N $((N+20)); echo ----; done
             echo '```'
-            echo "## B. server delete updates"
+            echo "## B. channel delete handler"
             echo '```'
-            grep -n 'TL_updateDeleteMessages\|TL_updateDeleteChannelMessages\|TL_updateEditMessage\|TL_updateEditChannelMessage' $J/messenger/MessagesController.java | f | head -16
+            for N in $(grep -n 'instanceof TL_update.TL_updateDeleteChannelMessages' $M | cut -d: -f1 | tail -1); do show $M $N $((N+16)); done
             echo '```'
-            echo "## C. avatar and name draw in dialogs"
+            echo "## C. who removes messages on screen"
             echo '```'
-            grep -n 'avatarImage.draw\|avatarImage.setImageCoords\|drawNameLayout\|nameLayout.draw\|public void onDraw\|protected void onDraw' $J/ui/Cells/DialogCell.java | f | head -20
+            grep -n 'NotificationCenter.messagesDeleted' $M $J/ui/ChatActivity.java | f | head -12
             echo '```'
-            echo "## D. chat title and avatar"
+            echo "## D. name draw in DialogCell"
             echo '```'
-            grep -n 'setTitle(\|setUserAvatar\|setChatAvatar' $J/ui/Components/ChatAvatarContainer.java | f | head -12
-            echo '```'
-            echo "## E. translate in chat"
-            echo '```'
-            grep -rn 'TranslateController' --include=ChatActivity.java $J/ui | f | head -10
+            grep -n 'nameLayout' $J/ui/Cells/DialogCell.java | f | head -24
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
