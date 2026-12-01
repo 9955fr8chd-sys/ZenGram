@@ -394,6 +394,7 @@ jobs:
 
           public class ZenGlass {
               private static final int[] P = {0, 0xFFB07CFF, 0xFFFF6FB5, 0xFF4CE08A, 0xFFFFA44D, 0xFF4DD6FF, 0xFFFF5A5A};
+              private static final float[] F = {1f, 0.8f, 0.6f, 0.4f};
 
               public static int color(int which, int orig) {
                   try {
@@ -404,9 +405,33 @@ jobs:
                       return orig;
                   }
               }
+
+              public static float alphaFactor() {
+                  try {
+                      int i = Zen.getInt("glass_alpha", 0);
+                      if (i < 0 || i >= F.length) return 1f;
+                      return F[i];
+                  } catch (Throwable t) {
+                      return 1f;
+                  }
+              }
           }
           '''
           open(J + 'messenger/ZenGlass.java', 'w', encoding='utf-8').write(GLASS)
+
+          SECURE = r'''package org.telegram.messenger;
+
+          public class ZenSecure {
+              public static void apply(android.app.Activity a) {
+                  try {
+                      if (a != null && Zen.get("secure_screen", false)) {
+                          a.getWindow().setFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE, android.view.WindowManager.LayoutParams.FLAG_SECURE);
+                      }
+                  } catch (Throwable ignore) {}
+              }
+          }
+          '''
+          open(J + 'messenger/ZenSecure.java', 'w', encoding='utf-8').write(SECURE)
 
           GHOST = r'''package org.telegram.messenger;
 
@@ -636,6 +661,7 @@ jobs:
           import org.telegram.messenger.R;
           import org.telegram.messenger.Zen;
           import org.telegram.messenger.ZenGramBadge;
+          import org.telegram.messenger.ZenSecure;
           import org.telegram.messenger.ZenUpdate;
           import org.telegram.messenger.browser.Browser;
           import org.telegram.ui.ActionBar.ActionBar;
@@ -681,6 +707,16 @@ jobs:
                   list.addView(cell, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
               }
 
+              private void cycle(Context c, LinearLayout list, final String prefix, final String[] names, final String key) {
+                  final TextView b = button(c, prefix + names[Zen.getInt(key, 0) % names.length], null);
+                  b.setOnClickListener(v -> {
+                      int n = (Zen.getInt(key, 0) + 1) % names.length;
+                      Zen.setInt(key, n);
+                      b.setText(prefix + names[n]);
+                  });
+                  list.addView(b);
+              }
+
               @Override
               public View createView(Context context) {
                   actionBar.setBackButtonImage(R.drawable.ic_ab_back);
@@ -707,15 +743,22 @@ jobs:
                   list.addView(label(context, ru() ? "Интерфейс (применяется после перезапуска)" : "Interface (applies after restart)"));
                   toggle(context, list, ru() ? "Скрыть полосу историй" : "Hide stories bar", "hide_stories", false);
                   toggle(context, list, ru() ? "Скрыть Premium, Business и подарок в настройках" : "Hide Premium, Business and gift in settings", "hide_premium_menu", false);
-                  final String[] names = ru() ? new String[]{"Стандартный", "Фиолетовый", "Розовый", "Зелёный", "Оранжевый", "Голубой", "Красный"} : new String[]{"Default", "Purple", "Pink", "Green", "Orange", "Cyan", "Red"};
-                  final String prefix = ru() ? "Цвет значков нижней панели: " : "Bottom bar icon color: ";
-                  final TextView tabColor = button(context, prefix + names[Zen.getInt("tab_color", 0) % names.length], null);
-                  tabColor.setOnClickListener(v -> {
-                      int n = (Zen.getInt("tab_color", 0) + 1) % names.length;
-                      Zen.setInt("tab_color", n);
-                      tabColor.setText(prefix + names[n]);
+                  cycle(context, list, ru() ? "Цвет нижней панели: " : "Bottom bar color: ", ru() ? new String[]{"Стандартный", "Фиолетовый", "Розовый", "Зелёный", "Оранжевый", "Голубой", "Красный"} : new String[]{"Default", "Purple", "Pink", "Green", "Orange", "Cyan", "Red"}, "tab_color");
+                  cycle(context, list, ru() ? "Прозрачность стеклянных элементов: " : "Glass transparency: ", ru() ? new String[]{"обычная", "+20%", "+40%", "+60%"} : new String[]{"normal", "+20%", "+40%", "+60%"}, "glass_alpha");
+
+                  list.addView(label(context, ru() ? "Защита" : "Protection"));
+                  final TextCheckCell secure = new TextCheckCell(context);
+                  secure.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+                  secure.setTextAndCheck(ru() ? "Запретить скриншоты и запись экрана" : "Block screenshots and screen recording", Zen.get("secure_screen", false), true);
+                  secure.setOnClickListener(v -> {
+                      boolean n = !secure.isChecked();
+                      secure.setChecked(n);
+                      Zen.set("secure_screen", n);
+                      if (n) {
+                          ZenSecure.apply(getParentActivity());
+                      }
                   });
-                  list.addView(tabColor);
+                  list.addView(secure, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
                   list.addView(label(context, "Ghost Mode"));
                   toggle(context, list, ru() ? "Скрывать «в сети»" : "Hide online status", "ghost_online", false);
@@ -775,6 +818,18 @@ jobs:
           open(p, 'w', encoding='utf-8').write(s)
           print('bottom bar colors patched:', t1, t2)
 
+          p = J + 'ui/MainTabsLayout.java'
+          s = open(p, encoding='utf-8').read()
+          s, t3 = re.subn(r'Theme\.getColor\(\s*Theme\.key_glass_tabSelected\s*,\s*resourcesProvider\s*\)', 'org.telegram.messenger.ZenGlass.color(1, Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider))', s)
+          open(p, 'w', encoding='utf-8').write(s)
+          print('main tabs selector color patched:', t3)
+
+          p = J + 'ui/Components/blur3/drawable/color/BlurredBackgroundColorProviderThemed.java'
+          s = open(p, encoding='utf-8').read()
+          s, t4 = re.subn(r'backgroundColor\s*=\s*Theme\.multAlpha\(\s*color\s*,\s*alpha\s*\)\s*;', 'backgroundColor = Theme.multAlpha(color, alpha * org.telegram.messenger.ZenGlass.alphaFactor());', s)
+          open(p, 'w', encoding='utf-8').write(s)
+          print('glass transparency patched:', t4)
+
           p = J + 'ui/DialogsActivity.java'
           s = open(p, encoding='utf-8').read()
           s, g2 = re.subn(r'dialogStoriesCellVisible\s*=\s*onlySelfStories\s*\|\|\s*newVisibility\s*;', 'dialogStoriesCellVisible = !org.telegram.messenger.Zen.get("hide_stories", false) && (onlySelfStories || newVisibility);', s)
@@ -815,9 +870,9 @@ jobs:
 
           p = J + 'ui/LaunchActivity.java'
           s = open(p, encoding='utf-8').read()
-          s, nl = re.subn(r'(protected\s+void\s+onCreate\(\s*Bundle\s+savedInstanceState\s*\)\s*\{)', lambda m: m.group(1) + '\n org.telegram.messenger.ZenUpdate.check(this);\n', s, count=1)
+          s, nl = re.subn(r'(protected\s+void\s+onCreate\(\s*Bundle\s+savedInstanceState\s*\)\s*\{)', lambda m: m.group(1) + '\n org.telegram.messenger.ZenUpdate.check(this);\n org.telegram.messenger.ZenSecure.apply(this);\n', s, count=1)
           open(p, 'w', encoding='utf-8').write(s)
-          print('LaunchActivity update hook:', nl)
+          print('LaunchActivity update and secure hook:', nl)
 
           p = J + 'ui/Components/AnimatedEmojiDrawable.java'
           s = open(p, encoding='utf-8').read()
