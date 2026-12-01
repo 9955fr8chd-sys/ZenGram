@@ -9,19 +9,27 @@ jobs:
       - name: Print code
         run: |
           J=TMessagesProj/src/main/java/org/telegram
-          C=$J/ui/Components/blur3/drawable/color
-          f() { cut -c1-200 | fold -s -w 52; }
+          f() { cut -c1-190 | fold -s -w 52; }
+          show() { awk -v a="$2" -v b="$3" 'NR>=a && NR<=b {printf "%d: %s\n", NR, $0}' "$1" | cut -c1-190 | fold -s -w 52; }
           {
-            echo "## A. ColorProviderThemed (whole file)"
+            echo "## A. delete messages in storage"
             echo '```'
-            cat $C/BlurredBackgroundColorProviderThemed.java | f
+            grep -n 'markMessagesAsDeleted\|public void deleteMessages\|markMessagesAsDeletedInternal\|removeDeletedMessages' $J/messenger/MessagesStorage.java $J/messenger/MessagesController.java | f | head -24
             echo '```'
-            echo "## B. interface"
+            echo "## B. server delete updates"
             echo '```'
-            cat $C/BlurredBackgroundColorProvider.java | f | head -30
+            grep -n 'TL_updateDeleteMessages\|TL_updateDeleteChannelMessages\|TL_updateEditMessage\|TL_updateEditChannelMessage' $J/messenger/MessagesController.java | f | head -16
             echo '```'
-            echo "## C. where Themed provider is created"
+            echo "## C. avatar and name draw in dialogs"
             echo '```'
-            grep -rn 'new BlurredBackgroundColorProviderThemed(' --include=*.java $J | f | head -16
+            grep -n 'avatarImage.draw\|avatarImage.setImageCoords\|drawNameLayout\|nameLayout.draw\|public void onDraw\|protected void onDraw' $J/ui/Cells/DialogCell.java | f | head -20
+            echo '```'
+            echo "## D. chat title and avatar"
+            echo '```'
+            grep -n 'setTitle(\|setUserAvatar\|setChatAvatar' $J/ui/Components/ChatAvatarContainer.java | f | head -12
+            echo '```'
+            echo "## E. translate in chat"
+            echo '```'
+            grep -rn 'TranslateController' --include=ChatActivity.java $J/ui | f | head -10
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
