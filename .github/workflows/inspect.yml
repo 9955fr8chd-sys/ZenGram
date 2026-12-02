@@ -9,24 +9,28 @@ jobs:
       - name: Print code
         run: |
           J=TMessagesProj/src/main/java/org/telegram
-          M=$J/messenger/MessagesController.java
-          show() { awk -v a="$2" -v b="$3" 'NR>=a && NR<=b {printf "%d: %s\n", NR, $0}' "$1" | cut -c1-190 | fold -s -w 52; }
+          T=$J/ui/ActionBar/Theme.java
           f() { cut -c1-190 | fold -s -w 52; }
+          show() { awk -v a="$2" -v b="$3" 'NR>=a && NR<=b {printf "%d: %s\n", NR, $0}' "$1" | cut -c1-190 | fold -s -w 52; }
           {
-            echo "## A. delete handlers"
+            echo "## A. Theme.getColor"
             echo '```'
-            for N in $(grep -n 'instanceof TL_update.TL_updateDeleteMessages' $M | cut -d: -f1 | tail -2); do show $M $N $((N+20)); echo ----; done
+            for N in $(grep -n 'public static int getColor(' $T | cut -d: -f1 | head -3); do show $T $N $((N+14)); echo ----; done
             echo '```'
-            echo "## B. channel delete handler"
+            echo "## B. bubble color keys"
             echo '```'
-            for N in $(grep -n 'instanceof TL_update.TL_updateDeleteChannelMessages' $M | cut -d: -f1 | tail -1); do show $M $N $((N+16)); done
+            grep -n 'int key_chat_outBubble\b\|int key_chat_inBubble\b\|int key_chat_outBubbleGradient1\|int key_chat_messageTextOut\b\|int key_chat_messageTextIn\b' $T | f
             echo '```'
-            echo "## C. who removes messages on screen"
+            echo "## C. TranslateController methods"
             echo '```'
-            grep -n 'NotificationCenter.messagesDeleted' $M $J/ui/ChatActivity.java | f | head -12
+            grep -n 'public ' $J/messenger/TranslateController.java | f | head -40
             echo '```'
-            echo "## D. name draw in DialogCell"
+            echo "## D. translate calls in ChatActivity"
             echo '```'
-            grep -n 'nameLayout' $J/ui/Cells/DialogCell.java | f | head -24
+            grep -n 'translateText\|translateDialog\|isTranslatingDialog' $J/ui/ChatActivity.java | f | head -12
+            echo '```'
+            echo "## E. message text draw"
+            echo '```'
+            grep -n 'class ChatMessageCell\|public void setMessageObject' $J/ui/Cells/ChatMessageCell.java | f | head -6
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
