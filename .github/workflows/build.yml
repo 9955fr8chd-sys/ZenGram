@@ -390,24 +390,35 @@ jobs:
           '''
           open(J + 'messenger/Zen.java', 'w', encoding='utf-8').write(ZEN)
 
-          BLUR = r'''package org.telegram.messenger;
+          THEME = r'''package org.telegram.messenger;
 
-          public class ZenBlur {
-              private static final android.graphics.Paint P = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+          import org.telegram.ui.ActionBar.Theme;
 
-              public static void overlay(android.graphics.Canvas c, ImageReceiver r) {
+          public class ZenTheme {
+              private static final int[] OUT = {0, 0xFF7B4DFF, 0xFFE0489B, 0xFF1FA463, 0xFFE07A1F, 0xFF1E88D5, 0xFFD64545};
+              private static int cached = -1;
+
+              public static void refresh() {
+                  cached = Zen.getInt("bubble_out", 0);
+              }
+
+              public static int override(int key) {
                   try {
-                      if (r == null || !Zen.get("hide_avatars", false)) return;
-                      float w = r.getImageWidth();
-                      float h = r.getImageHeight();
-                      if (w <= 0 || h <= 0) return;
-                      P.setColor(0xF2667099);
-                      c.drawCircle(r.getImageX() + w / 2f, r.getImageY() + h / 2f, Math.min(w, h) / 2f, P);
+                      if (cached < 0) {
+                          refresh();
+                      }
+                      if (cached <= 0 || cached >= OUT.length) {
+                          return 0;
+                      }
+                      if (key == Theme.key_chat_outBubble || key == Theme.key_chat_outBubbleGradient1) {
+                          return OUT[cached];
+                      }
                   } catch (Throwable ignore) {}
+                  return 0;
               }
           }
           '''
-          open(J + 'messenger/ZenBlur.java', 'w', encoding='utf-8').write(BLUR)
+          open(J + 'messenger/ZenTheme.java', 'w', encoding='utf-8').write(THEME)
 
           GLASS = r'''package org.telegram.messenger;
 
@@ -681,6 +692,7 @@ jobs:
           import org.telegram.messenger.Zen;
           import org.telegram.messenger.ZenGramBadge;
           import org.telegram.messenger.ZenSecure;
+          import org.telegram.messenger.ZenTheme;
           import org.telegram.messenger.ZenUpdate;
           import org.telegram.messenger.browser.Browser;
           import org.telegram.ui.ActionBar.ActionBar;
@@ -731,6 +743,7 @@ jobs:
                   b.setOnClickListener(v -> {
                       int n = (Zen.getInt(key, 0) + 1) % names.length;
                       Zen.setInt(key, n);
+                      ZenTheme.refresh();
                       b.setText(prefix + names[n]);
                   });
                   list.addView(b);
@@ -764,10 +777,7 @@ jobs:
                   toggle(context, list, ru() ? "Скрыть Premium, Business и подарок в настройках" : "Hide Premium, Business and gift in settings", "hide_premium_menu", false);
                   cycle(context, list, ru() ? "Цвет нижней панели: " : "Bottom bar color: ", ru() ? new String[]{"Стандартный", "Фиолетовый", "Розовый", "Зелёный", "Оранжевый", "Голубой", "Красный"} : new String[]{"Default", "Purple", "Pink", "Green", "Orange", "Cyan", "Red"}, "tab_color");
                   cycle(context, list, ru() ? "Прозрачность стеклянных элементов: " : "Glass transparency: ", ru() ? new String[]{"обычная", "+20%", "+40%", "+60%"} : new String[]{"normal", "+20%", "+40%", "+60%"}, "glass_alpha");
-
-                  list.addView(label(context, ru() ? "Скрытие в списке чатов" : "Hiding in the chat list"));
-                  toggle(context, list, ru() ? "Скрывать аватарки (матовая заливка)" : "Hide avatars (frosted cover)", "hide_avatars", false);
-                  toggle(context, list, ru() ? "Скрывать имена" : "Hide names", "hide_names", false);
+                  cycle(context, list, ru() ? "Цвет моих сообщений: " : "My messages color: ", ru() ? new String[]{"Стандартный", "Фиолетовый", "Розовый", "Зелёный", "Оранжевый", "Синий", "Красный"} : new String[]{"Default", "Purple", "Pink", "Green", "Orange", "Blue", "Red"}, "bubble_out");
 
                   list.addView(label(context, ru() ? "Сообщения" : "Messages"));
                   toggle(context, list, ru() ? "Не удалять у меня сообщения, удалённые собеседником" : "Keep messages deleted by the other side", "keep_deleted", false);
@@ -839,6 +849,14 @@ jobs:
           print('SettingsActivity row:', k1, where, ', click:', k2)
           print('settings premium items patched:', k3)
 
+          p = J + 'ui/ActionBar/Theme.java'
+          s = open(p, encoding='utf-8').read()
+          ZPATCH = '\n { int zc = org.telegram.messenger.ZenTheme.override(key); if (zc != 0) return zc; }\n'
+          s, z1 = re.subn(r'(public static int getColor\(int key, boolean\[\] isDefault, boolean ignoreAnimation\) \{)', lambda m: m.group(1) + ZPATCH, s, count=1)
+          s, z2 = re.subn(r'(public static int getColor\(int key, ResourcesProvider provider\) \{)', lambda m: m.group(1) + ZPATCH, s, count=1)
+          open(p, 'w', encoding='utf-8').write(s)
+          print('bubble color override patched:', z1, z2)
+
           p = J + 'ui/Components/glass/GlassTabView.java'
           s = open(p, encoding='utf-8').read()
           s, t1 = re.subn(r'Theme\.getColor\(\s*Theme\.key_glass_tabSelected\s*,\s*resourcesProvider\s*\)', 'org.telegram.messenger.ZenGlass.color(1, Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider))', s)
@@ -863,13 +881,6 @@ jobs:
           s, g2 = re.subn(r'dialogStoriesCellVisible\s*=\s*onlySelfStories\s*\|\|\s*newVisibility\s*;', 'dialogStoriesCellVisible = !org.telegram.messenger.Zen.get("hide_stories", false) && (onlySelfStories || newVisibility);', s)
           open(p, 'w', encoding='utf-8').write(s)
           print('stories visibility patched:', g2)
-
-          p = J + 'ui/Cells/DialogCell.java'
-          s = open(p, encoding='utf-8').read()
-          s, b1 = re.subn(r'avatarImage\.draw\(canvas\);', '{ avatarImage.draw(canvas); org.telegram.messenger.ZenBlur.overlay(canvas, avatarImage); }', s)
-          s, b2 = re.subn(r'(?<![\w.])nameLayout\.draw\(canvas\);', '{ if (!org.telegram.messenger.Zen.get("hide_names", false)) { nameLayout.draw(canvas); } }', s)
-          open(p, 'w', encoding='utf-8').write(s)
-          print('dialog cell avatar overlay patched:', b1, ', name draw patched:', b2)
 
           p = J + 'messenger/MessagesController.java'
           s = open(p, encoding='utf-8').read()
