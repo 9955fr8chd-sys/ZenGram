@@ -390,6 +390,25 @@ jobs:
           '''
           open(J + 'messenger/Zen.java', 'w', encoding='utf-8').write(ZEN)
 
+          BLUR = r'''package org.telegram.messenger;
+
+          public class ZenBlur {
+              private static final android.graphics.Paint P = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+              public static void overlay(android.graphics.Canvas c, ImageReceiver r) {
+                  try {
+                      if (r == null || !Zen.get("hide_avatars", false)) return;
+                      float w = r.getImageWidth();
+                      float h = r.getImageHeight();
+                      if (w <= 0 || h <= 0) return;
+                      P.setColor(0xF2667099);
+                      c.drawCircle(r.getImageX() + w / 2f, r.getImageY() + h / 2f, Math.min(w, h) / 2f, P);
+                  } catch (Throwable ignore) {}
+              }
+          }
+          '''
+          open(J + 'messenger/ZenBlur.java', 'w', encoding='utf-8').write(BLUR)
+
           GLASS = r'''package org.telegram.messenger;
 
           public class ZenGlass {
@@ -746,10 +765,18 @@ jobs:
                   cycle(context, list, ru() ? "Цвет нижней панели: " : "Bottom bar color: ", ru() ? new String[]{"Стандартный", "Фиолетовый", "Розовый", "Зелёный", "Оранжевый", "Голубой", "Красный"} : new String[]{"Default", "Purple", "Pink", "Green", "Orange", "Cyan", "Red"}, "tab_color");
                   cycle(context, list, ru() ? "Прозрачность стеклянных элементов: " : "Glass transparency: ", ru() ? new String[]{"обычная", "+20%", "+40%", "+60%"} : new String[]{"normal", "+20%", "+40%", "+60%"}, "glass_alpha");
 
+                  list.addView(label(context, ru() ? "Скрытие в списке чатов" : "Hiding in the chat list"));
+                  toggle(context, list, ru() ? "Скрывать аватарки (матовая заливка)" : "Hide avatars (frosted cover)", "hide_avatars", false);
+                  toggle(context, list, ru() ? "Скрывать имена" : "Hide names", "hide_names", false);
+
+                  list.addView(label(context, ru() ? "Сообщения" : "Messages"));
+                  toggle(context, list, ru() ? "Не удалять у меня сообщения, удалённые собеседником" : "Keep messages deleted by the other side", "keep_deleted", false);
+                  list.addView(label(context, ru() ? "Работает в обычных чатах и группах, секретных не касается. Пометки «удалено» пока нет. Не включайте, если используете таймеры самоуничтожения: правила Telegram не разрешают мешать им исчезать." : "Works in regular chats and groups, secret chats are not affected. There is no deleted mark yet. Do not enable it if you use self-destruct timers: Telegram rules do not allow blocking them."));
+
                   list.addView(label(context, ru() ? "Защита" : "Protection"));
                   final TextCheckCell secure = new TextCheckCell(context);
                   secure.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-                  secure.setTextAndCheck(ru() ? "Запретить скриншоты и запись экрана" : "Block screenshots and screen recording", Zen.get("secure_screen", false), true);
+                  secure.setTextAndCheck(ru() ? "Защитить мой экран от скриншотов и записи" : "Protect my screen from screenshots and recording", Zen.get("secure_screen", false), true);
                   secure.setOnClickListener(v -> {
                       boolean n = !secure.isChecked();
                       secure.setChecked(n);
@@ -759,6 +786,7 @@ jobs:
                       }
                   });
                   list.addView(secure, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                  list.addView(label(context, ru() ? "Защищает только экран этого телефона. У собеседника снимки сделать можно: ZenGram не управляет его приложением." : "Protects only this phone screen. The other side can still take screenshots: ZenGram does not control their app."));
 
                   list.addView(label(context, "Ghost Mode"));
                   toggle(context, list, ru() ? "Скрывать «в сети»" : "Hide online status", "ghost_online", false);
@@ -835,6 +863,30 @@ jobs:
           s, g2 = re.subn(r'dialogStoriesCellVisible\s*=\s*onlySelfStories\s*\|\|\s*newVisibility\s*;', 'dialogStoriesCellVisible = !org.telegram.messenger.Zen.get("hide_stories", false) && (onlySelfStories || newVisibility);', s)
           open(p, 'w', encoding='utf-8').write(s)
           print('stories visibility patched:', g2)
+
+          p = J + 'ui/Cells/DialogCell.java'
+          s = open(p, encoding='utf-8').read()
+          s, b1 = re.subn(r'avatarImage\.draw\(canvas\);', '{ avatarImage.draw(canvas); org.telegram.messenger.ZenBlur.overlay(canvas, avatarImage); }', s)
+          s, b2 = re.subn(r'(?<![\w.])nameLayout\.draw\(canvas\);', '{ if (!org.telegram.messenger.Zen.get("hide_names", false)) { nameLayout.draw(canvas); } }', s)
+          open(p, 'w', encoding='utf-8').write(s)
+          print('dialog cell avatar overlay patched:', b1, ', name draw patched:', b2)
+
+          p = J + 'messenger/MessagesController.java'
+          s = open(p, encoding='utf-8').read()
+          def keep(txt, marker):
+              i = txt.find(marker)
+              if i < 0:
+                  return txt, 0
+              old = 'arrayList.addAll(update.messages);'
+              j = txt.find(old, i)
+              if j < 0 or j - i > 1500:
+                  return txt, 0
+              new = 'if (!org.telegram.messenger.Zen.get("keep_deleted", false)) { arrayList.addAll(update.messages); }'
+              return txt[:j] + new + txt[j + len(old):], 1
+          s, h1 = keep(s, 'baseUpdate instanceof TL_update.TL_updateDeleteMessages)')
+          s, h2 = keep(s, 'baseUpdate instanceof TL_update.TL_updateDeleteChannelMessages)')
+          open(p, 'w', encoding='utf-8').write(s)
+          print('keep deleted messages patched:', h1, h2)
 
           p = J + 'ui/LauncherIconController.java'
           s = open(p, encoding='utf-8').read()
