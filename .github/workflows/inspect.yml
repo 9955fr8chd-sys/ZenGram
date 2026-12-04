@@ -9,28 +9,21 @@ jobs:
       - name: Print code
         run: |
           J=TMessagesProj/src/main/java/org/telegram
-          T=$J/ui/ActionBar/Theme.java
+          C=$J/ui/Cells/ChatMessageCell.java
           f() { cut -c1-190 | fold -s -w 52; }
           show() { awk -v a="$2" -v b="$3" 'NR>=a && NR<=b {printf "%d: %s\n", NR, $0}' "$1" | cut -c1-190 | fold -s -w 52; }
           {
-            echo "## A. Theme.getColor"
+            echo "## A. time drawing in ChatMessageCell"
             echo '```'
-            for N in $(grep -n 'public static int getColor(' $T | cut -d: -f1 | head -3); do show $T $N $((N+14)); echo ----; done
+            grep -n 'drawTime\|timeLayout.draw\|currentTimeString' $C | f | head -30
             echo '```'
-            echo "## B. bubble color keys"
+            echo "## B. start of drawTime"
             echo '```'
-            grep -n 'int key_chat_outBubble\b\|int key_chat_inBubble\b\|int key_chat_outBubbleGradient1\|int key_chat_messageTextOut\b\|int key_chat_messageTextIn\b' $T | f
+            N=$(grep -n 'void drawTime' $C | head -1 | cut -d: -f1)
+            [ -n "$N" ] && show $C $N $((N+40))
             echo '```'
-            echo "## C. TranslateController methods"
+            echo "## C. message id accessor"
             echo '```'
-            grep -n 'public ' $J/messenger/TranslateController.java | f | head -40
-            echo '```'
-            echo "## D. translate calls in ChatActivity"
-            echo '```'
-            grep -n 'translateText\|translateDialog\|isTranslatingDialog' $J/ui/ChatActivity.java | f | head -12
-            echo '```'
-            echo "## E. message text draw"
-            echo '```'
-            grep -n 'class ChatMessageCell\|public void setMessageObject' $J/ui/Cells/ChatMessageCell.java | f | head -6
+            grep -n 'public int getId()' $J/messenger/MessageObject.java | f
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
