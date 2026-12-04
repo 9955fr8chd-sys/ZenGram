@@ -390,6 +390,64 @@ jobs:
           '''
           open(J + 'messenger/Zen.java', 'w', encoding='utf-8').write(ZEN)
 
+          DELETED = r'''package org.telegram.messenger;
+
+          public class ZenDeleted {
+              private static java.util.HashSet<String> set;
+              private static final android.graphics.Paint P = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+              private static synchronized java.util.HashSet<String> load() {
+                  if (set == null) {
+                      set = new java.util.HashSet<String>();
+                      try {
+                          java.util.Set<String> s = ApplicationLoader.applicationContext.getSharedPreferences("zengram_deleted", 0).getStringSet("ids", null);
+                          if (s != null) {
+                              set.addAll(s);
+                          }
+                      } catch (Throwable ignore) {}
+                  }
+                  return set;
+              }
+
+              public static synchronized void add(long dialogId, java.util.Collection<Integer> ids) {
+                  try {
+                      if (ids == null) return;
+                      java.util.HashSet<String> s = load();
+                      if (s.size() > 20000) {
+                          s.clear();
+                      }
+                      for (Integer id : ids) {
+                          s.add(dialogId + ":" + id);
+                      }
+                      ApplicationLoader.applicationContext.getSharedPreferences("zengram_deleted", 0).edit().putStringSet("ids", new java.util.HashSet<String>(s)).apply();
+                  } catch (Throwable ignore) {}
+              }
+
+              public static synchronized boolean has(long dialogId, int id) {
+                  try {
+                      java.util.HashSet<String> s = load();
+                      if (s.isEmpty()) return false;
+                      return s.contains(dialogId + ":" + id) || s.contains("0:" + id);
+                  } catch (Throwable t) {
+                      return false;
+                  }
+              }
+
+              public static void draw(android.graphics.Canvas c, long dialogId, int id, float x, float y) {
+                  try {
+                      if (x <= 0 || y <= 0) return;
+                      if (!has(dialogId, id)) return;
+                      String text = "ru".equals(java.util.Locale.getDefault().getLanguage()) ? "удалено" : "deleted";
+                      P.setTextSize(AndroidUtilities.dp(11));
+                      P.setColor(0xFFE05A5A);
+                      float w = P.measureText(text);
+                      c.drawText(text, x - AndroidUtilities.dp(6) - w, y + AndroidUtilities.dp(13), P);
+                  } catch (Throwable ignore) {}
+              }
+          }
+          '''
+          open(J + 'messenger/ZenDeleted.java', 'w', encoding='utf-8').write(DELETED)
+
           THEME = r'''package org.telegram.messenger;
 
           import org.telegram.ui.ActionBar.Theme;
@@ -686,6 +744,7 @@ jobs:
           import android.widget.LinearLayout;
           import android.widget.ScrollView;
           import android.widget.TextView;
+          import android.widget.Toast;
 
           import org.telegram.messenger.AndroidUtilities;
           import org.telegram.messenger.R;
@@ -701,6 +760,17 @@ jobs:
           import org.telegram.ui.Cells.TextCheckCell;
 
           public class ZenSettingsActivity extends BaseFragment {
+
+              private final int section;
+
+              public ZenSettingsActivity() {
+                  this(0);
+              }
+
+              public ZenSettingsActivity(int section) {
+                  super();
+                  this.section = section;
+              }
 
               private static boolean ru() {
                   return "ru".equals(java.util.Locale.getDefault().getLanguage());
@@ -749,11 +819,31 @@ jobs:
                   list.addView(b);
               }
 
+              private void folder(Context c, LinearLayout list, String title, String sub, final int sec) {
+                  LinearLayout row = new LinearLayout(c);
+                  row.setOrientation(LinearLayout.VERTICAL);
+                  row.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+                  row.setPadding(AndroidUtilities.dp(21), AndroidUtilities.dp(14), AndroidUtilities.dp(21), AndroidUtilities.dp(14));
+                  TextView t = new TextView(c);
+                  t.setText(title + "  ›");
+                  t.setTextSize(16);
+                  t.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+                  TextView s = new TextView(c);
+                  s.setText(sub);
+                  s.setTextSize(13);
+                  s.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+                  row.addView(t);
+                  row.addView(s);
+                  row.setOnClickListener(v -> presentFragment(new ZenSettingsActivity(sec)));
+                  list.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+              }
+
               @Override
               public View createView(Context context) {
                   actionBar.setBackButtonImage(R.drawable.ic_ab_back);
                   actionBar.setAllowOverlayTitle(true);
-                  actionBar.setTitle(ru() ? "Настройки ZenGram" : "ZenGram settings");
+                  String[] titles = ru() ? new String[]{"Настройки ZenGram", "Обновления", "Интерфейс", "Сообщения", "Защита", "Ghost Mode", "О ZenGram"} : new String[]{"ZenGram settings", "Updates", "Interface", "Messages", "Protection", "Ghost Mode", "About ZenGram"};
+                  actionBar.setTitle(titles[section >= 0 && section < titles.length ? section : 0]);
                   actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
                       @Override
                       public void onItemClick(int id) {
@@ -768,55 +858,80 @@ jobs:
                   LinearLayout list = new LinearLayout(context);
                   list.setOrientation(LinearLayout.VERTICAL);
                   scroll.addView(list, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-                  list.addView(label(context, ru() ? "Обновления" : "Updates"));
-                  toggle(context, list, ru() ? "Проверять обновления" : "Check for updates", "update_check", true);
-
-                  list.addView(label(context, ru() ? "Интерфейс (применяется после перезапуска)" : "Interface (applies after restart)"));
-                  toggle(context, list, ru() ? "Скрыть полосу историй" : "Hide stories bar", "hide_stories", false);
-                  toggle(context, list, ru() ? "Скрыть Premium, Business и подарок в настройках" : "Hide Premium, Business and gift in settings", "hide_premium_menu", false);
-                  cycle(context, list, ru() ? "Цвет нижней панели: " : "Bottom bar color: ", ru() ? new String[]{"Стандартный", "Фиолетовый", "Розовый", "Зелёный", "Оранжевый", "Голубой", "Красный"} : new String[]{"Default", "Purple", "Pink", "Green", "Orange", "Cyan", "Red"}, "tab_color");
-                  cycle(context, list, ru() ? "Прозрачность стеклянных элементов: " : "Glass transparency: ", ru() ? new String[]{"обычная", "+20%", "+40%", "+60%"} : new String[]{"normal", "+20%", "+40%", "+60%"}, "glass_alpha");
-                  cycle(context, list, ru() ? "Цвет моих сообщений: " : "My messages color: ", ru() ? new String[]{"Стандартный", "Фиолетовый", "Розовый", "Зелёный", "Оранжевый", "Синий", "Красный"} : new String[]{"Default", "Purple", "Pink", "Green", "Orange", "Blue", "Red"}, "bubble_out");
-
-                  list.addView(label(context, ru() ? "Сообщения" : "Messages"));
-                  toggle(context, list, ru() ? "Не удалять у меня сообщения, удалённые собеседником" : "Keep messages deleted by the other side", "keep_deleted", false);
-                  list.addView(label(context, ru() ? "Работает в обычных чатах и группах, секретных не касается. Пометки «удалено» пока нет. Не включайте, если используете таймеры самоуничтожения: правила Telegram не разрешают мешать им исчезать." : "Works in regular chats and groups, secret chats are not affected. There is no deleted mark yet. Do not enable it if you use self-destruct timers: Telegram rules do not allow blocking them."));
-
-                  list.addView(label(context, ru() ? "Защита" : "Protection"));
-                  final TextCheckCell secure = new TextCheckCell(context);
-                  secure.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-                  secure.setTextAndCheck(ru() ? "Защитить мой экран от скриншотов и записи" : "Protect my screen from screenshots and recording", Zen.get("secure_screen", false), true);
-                  secure.setOnClickListener(v -> {
-                      boolean n = !secure.isChecked();
-                      secure.setChecked(n);
-                      Zen.set("secure_screen", n);
-                      if (n) {
-                          ZenSecure.apply(getParentActivity());
-                      }
-                  });
-                  list.addView(secure, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-                  list.addView(label(context, ru() ? "Защищает только экран этого телефона. У собеседника снимки сделать можно: ZenGram не управляет его приложением." : "Protects only this phone screen. The other side can still take screenshots: ZenGram does not control their app."));
-
-                  list.addView(label(context, "Ghost Mode"));
-                  toggle(context, list, ru() ? "Скрывать «в сети»" : "Hide online status", "ghost_online", false);
-                  toggle(context, list, ru() ? "Не отмечать сообщения прочитанными" : "Do not mark messages as read", "ghost_read", false);
-                  toggle(context, list, ru() ? "Скрывать «печатает» и запись голосового" : "Hide typing and voice recording", "ghost_typing", false);
-                  toggle(context, list, ru() ? "Смотреть истории без отметки" : "View stories without a view mark", "ghost_stories", false);
-                  list.addView(label(context, ru() ? "Ghost Mode работает не на 100%: часть статусов сервер Telegram выставляет сам. Функция идёт вразрез с рекомендациями Telegram API, включайте на свой риск." : "Ghost Mode is not 100% effective: some statuses are set by Telegram servers. It goes against Telegram API guidelines, use at your own risk."));
-
-                  list.addView(label(context, ru() ? "Ссылки" : "Links"));
                   final Context ctx = context;
-                  TextView chk = button(context, ru() ? "Проверить обновление сейчас" : "Check for updates now", v -> ZenUpdate.manual(getParentActivity()));
-                  chk.setOnLongClickListener(v -> {
-                      ZenUpdate.preview(getParentActivity());
-                      return true;
-                  });
-                  list.addView(chk);
-                  list.addView(button(context, ru() ? "Страница версий на GitHub" : "Releases page on GitHub", v -> Browser.openUrl(ctx, "https://github.com/9955fr8chd-sys/ZenGram/releases/latest")));
-                  list.addView(button(context, ru() ? "Создатель: @c1csy" : "Creator: @c1csy", v -> Browser.openUrl(ctx, "https://t.me/c1csy")));
 
-                  list.addView(label(context, "ZenGram 0.1." + ZenGramBadge.BUILD + (ru() ? "\nНеофициальный клиент на платформе Telegram. Новые функции будут добавляться сюда." : "\nUnofficial client built on the Telegram platform. New features will appear here.")));
+                  if (section == 0) {
+                      list.addView(label(context, ru() ? "Быстрое оформление" : "Quick style"));
+                      list.addView(button(context, ru() ? "Новогодний набор (одним нажатием)" : "New Year set (one tap)", v -> {
+                          Zen.setInt("tab_color", 5);
+                          Zen.setInt("bubble_out", 5);
+                          Zen.setInt("glass_alpha", 1);
+                          ZenTheme.refresh();
+                          Toast.makeText(ctx, ru() ? "Новогодний набор применён. Перезапустите приложение." : "New Year set applied. Restart the app.", Toast.LENGTH_LONG).show();
+                      }));
+                      list.addView(label(context, ru() ? "Разделы" : "Sections"));
+                      folder(context, list, ru() ? "Обновления" : "Updates", ru() ? "Проверка и страница версий" : "Check and releases page", 1);
+                      folder(context, list, ru() ? "Интерфейс" : "Interface", ru() ? "Цвета, стекло, истории, меню" : "Colors, glass, stories, menu", 2);
+                      folder(context, list, ru() ? "Сообщения" : "Messages", ru() ? "Удалённые сообщения" : "Deleted messages", 3);
+                      folder(context, list, ru() ? "Защита" : "Protection", ru() ? "Скриншоты и запись экрана" : "Screenshots and screen recording", 4);
+                      folder(context, list, "Ghost Mode", ru() ? "Статусы и прочтения" : "Statuses and read marks", 5);
+                      folder(context, list, ru() ? "О ZenGram" : "About ZenGram", ru() ? "Версия и создатель" : "Version and creator", 6);
+                  } else if (section == 1) {
+                      list.addView(label(context, ru() ? "Обновления" : "Updates"));
+                      toggle(context, list, ru() ? "Проверять обновления" : "Check for updates", "update_check", true);
+                      TextView chk = button(context, ru() ? "Проверить обновление сейчас" : "Check for updates now", v -> ZenUpdate.manual(getParentActivity()));
+                      chk.setOnLongClickListener(v -> {
+                          ZenUpdate.preview(getParentActivity());
+                          return true;
+                      });
+                      list.addView(chk);
+                      list.addView(button(context, ru() ? "Страница версий на GitHub" : "Releases page on GitHub", v -> Browser.openUrl(ctx, "https://github.com/9955fr8chd-sys/ZenGram/releases/latest")));
+                      list.addView(label(context, ru() ? "Долгое нажатие на «Проверить обновление сейчас» показывает пример окна обновления." : "Long press on the check button shows a preview of the update window."));
+                  } else if (section == 2) {
+                      list.addView(label(context, ru() ? "Интерфейс (применяется после перезапуска)" : "Interface (applies after restart)"));
+                      toggle(context, list, ru() ? "Скрыть полосу историй" : "Hide stories bar", "hide_stories", false);
+                      toggle(context, list, ru() ? "Скрыть Premium, Business и подарок в настройках" : "Hide Premium, Business and gift in settings", "hide_premium_menu", false);
+                      cycle(context, list, ru() ? "Цвет нижней панели: " : "Bottom bar color: ", ru() ? new String[]{"Стандартный", "Фиолетовый", "Розовый", "Зелёный", "Оранжевый", "Голубой", "Красный"} : new String[]{"Default", "Purple", "Pink", "Green", "Orange", "Cyan", "Red"}, "tab_color");
+                      cycle(context, list, ru() ? "Прозрачность стеклянных элементов: " : "Glass transparency: ", ru() ? new String[]{"обычная", "+20%", "+40%", "+60%"} : new String[]{"normal", "+20%", "+40%", "+60%"}, "glass_alpha");
+                      cycle(context, list, ru() ? "Цвет моих сообщений: " : "My messages color: ", ru() ? new String[]{"Стандартный", "Фиолетовый", "Розовый", "Зелёный", "Оранжевый", "Синий", "Красный"} : new String[]{"Default", "Purple", "Pink", "Green", "Orange", "Blue", "Red"}, "bubble_out");
+                      list.addView(button(context, ru() ? "Сбросить оформление" : "Reset style", v -> {
+                          Zen.setInt("tab_color", 0);
+                          Zen.setInt("bubble_out", 0);
+                          Zen.setInt("glass_alpha", 0);
+                          ZenTheme.refresh();
+                          Toast.makeText(ctx, ru() ? "Оформление сброшено. Перезапустите приложение." : "Style reset. Restart the app.", Toast.LENGTH_LONG).show();
+                      }));
+                  } else if (section == 3) {
+                      list.addView(label(context, ru() ? "Удалённые сообщения" : "Deleted messages"));
+                      toggle(context, list, ru() ? "Не удалять у меня сообщения, удалённые собеседником" : "Keep messages deleted by the other side", "keep_deleted", false);
+                      list.addView(label(context, ru() ? "Такие сообщения остаются в чате и помечаются словом «удалено» рядом со временем. Метка ставится только у сообщений, удалённых после включения. Работает в обычных чатах и группах, секретных не касается. Не включайте, если используете таймеры самоуничтожения: правила Telegram не разрешают мешать им исчезать." : "Such messages stay in the chat and get a deleted mark next to the time. The mark appears only for messages deleted after enabling. Works in regular chats and groups, secret chats are not affected. Do not enable it if you use self-destruct timers: Telegram rules do not allow blocking them."));
+                  } else if (section == 4) {
+                      list.addView(label(context, ru() ? "Защита" : "Protection"));
+                      final TextCheckCell secure = new TextCheckCell(context);
+                      secure.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+                      secure.setTextAndCheck(ru() ? "Защитить мой экран от скриншотов и записи" : "Protect my screen from screenshots and recording", Zen.get("secure_screen", false), true);
+                      secure.setOnClickListener(v -> {
+                          boolean n = !secure.isChecked();
+                          secure.setChecked(n);
+                          Zen.set("secure_screen", n);
+                          if (n) {
+                              ZenSecure.apply(getParentActivity());
+                          }
+                      });
+                      list.addView(secure, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                      list.addView(label(context, ru() ? "Защищает только экран этого телефона. У собеседника снимки сделать можно: ZenGram не управляет его приложением." : "Protects only this phone screen. The other side can still take screenshots: ZenGram does not control their app."));
+                  } else if (section == 5) {
+                      list.addView(label(context, "Ghost Mode"));
+                      toggle(context, list, ru() ? "Скрывать «в сети»" : "Hide online status", "ghost_online", false);
+                      toggle(context, list, ru() ? "Не отмечать сообщения прочитанными" : "Do not mark messages as read", "ghost_read", false);
+                      toggle(context, list, ru() ? "Скрывать «печатает» и запись голосового" : "Hide typing and voice recording", "ghost_typing", false);
+                      toggle(context, list, ru() ? "Смотреть истории без отметки" : "View stories without a view mark", "ghost_stories", false);
+                      list.addView(label(context, ru() ? "Ghost Mode работает не на 100%: часть статусов сервер Telegram выставляет сам. Функция идёт вразрез с рекомендациями Telegram API, включайте на свой риск." : "Ghost Mode is not 100% effective: some statuses are set by Telegram servers. It goes against Telegram API guidelines, use at your own risk."));
+                  } else {
+                      list.addView(label(context, ru() ? "О ZenGram" : "About ZenGram"));
+                      list.addView(button(context, ru() ? "Создатель: @c1csy" : "Creator: @c1csy", v -> Browser.openUrl(ctx, "https://t.me/c1csy")));
+                      list.addView(label(context, "ZenGram 0.1." + ZenGramBadge.BUILD + (ru() ? "\nНеофициальный клиент на платформе Telegram. Не связан с компанией Telegram." : "\nUnofficial client built on the Telegram platform. Not affiliated with Telegram.")));
+                  }
 
                   fragmentView = scroll;
                   return fragmentView;
@@ -882,9 +997,15 @@ jobs:
           open(p, 'w', encoding='utf-8').write(s)
           print('stories visibility patched:', g2)
 
+          p = J + 'ui/Cells/ChatMessageCell.java'
+          s = open(p, encoding='utf-8').read()
+          s, d1 = re.subn(r'(public void drawTime\(Canvas canvas, float alpha, boolean fromParent\) \{)', lambda m: m.group(1) + '\n try { if (currentMessageObject != null) { org.telegram.messenger.ZenDeleted.draw(canvas, currentMessageObject.getDialogId(), currentMessageObject.getId(), drawTimeX, drawTimeY); } } catch (Throwable ignore) {}\n', s, count=1)
+          open(p, 'w', encoding='utf-8').write(s)
+          print('deleted mark in message cell patched:', d1)
+
           p = J + 'messenger/MessagesController.java'
           s = open(p, encoding='utf-8').read()
-          def keep(txt, marker):
+          def keep(txt, marker, dexpr):
               i = txt.find(marker)
               if i < 0:
                   return txt, 0
@@ -892,10 +1013,10 @@ jobs:
               j = txt.find(old, i)
               if j < 0 or j - i > 1500:
                   return txt, 0
-              new = 'if (!org.telegram.messenger.Zen.get("keep_deleted", false)) { arrayList.addAll(update.messages); }'
+              new = 'if (!org.telegram.messenger.Zen.get("keep_deleted", false)) { arrayList.addAll(update.messages); } else { org.telegram.messenger.ZenDeleted.add(%s, update.messages); }' % dexpr
               return txt[:j] + new + txt[j + len(old):], 1
-          s, h1 = keep(s, 'baseUpdate instanceof TL_update.TL_updateDeleteMessages)')
-          s, h2 = keep(s, 'baseUpdate instanceof TL_update.TL_updateDeleteChannelMessages)')
+          s, h1 = keep(s, 'baseUpdate instanceof TL_update.TL_updateDeleteMessages)', '0L')
+          s, h2 = keep(s, 'baseUpdate instanceof TL_update.TL_updateDeleteChannelMessages)', 'dialogId')
           open(p, 'w', encoding='utf-8').write(s)
           print('keep deleted messages patched:', h1, h2)
 
