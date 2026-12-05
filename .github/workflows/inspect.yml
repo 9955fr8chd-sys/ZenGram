@@ -10,18 +10,24 @@ jobs:
         run: |
           J=TMessagesProj/src/main/java/org/telegram
           f() { cut -c1-190 | fold -s -w 52; }
+          show() { awk -v a="$2" -v b="$3" 'NR>=a && NR<=b {printf "%d: %s\n", NR, $0}' "$1" | cut -c1-190 | fold -s -w 52; }
           {
-            echo "## A. files using SnowflakesEffect"
+            echo "## A. getEventType body"
             echo '```'
-            grep -rln 'SnowflakesEffect' --include=*.java $J | head -12
+            T=$J/ui/ActionBar/Theme.java
+            N=$(grep -n 'public static int getEventType' $T | head -1 | cut -d: -f1)
+            show $T $N $((N+30))
             echo '```'
-            echo "## B. usages"
+            echo "## B. SimpleTextView text paint"
             echo '```'
-            grep -rn 'SnowflakesEffect' --include=*.java $J | grep -v 'import ' | f | head -24
+            grep -n 'getPaint\|textPaint\b\|public void setTextColor\|public void setText(' $J/ui/ActionBar/SimpleTextView.java | f | head -14
             echo '```'
-            echo "## C. event type"
+            echo "## C. profile name view"
             echo '```'
-            grep -n 'getEventType' $J/ui/ActionBar/Theme.java | f | head -8
-            grep -rn 'getEventType()' --include=*.java $J | f | head -12
+            grep -n 'nameTextView\[.*\] = new\|nameTextView = new' $J/ui/ProfileActivity.java | f | head -8
+            echo '```'
+            echo "## D. settings name view"
+            echo '```'
+            grep -n 'nameTextView\|TextView nameText' $J/ui/SettingsActivity.java | f | head -12
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
