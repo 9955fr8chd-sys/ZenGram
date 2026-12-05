@@ -455,9 +455,11 @@ jobs:
           public class ZenTheme {
               private static final int[] OUT = {0, 0xFF7B4DFF, 0xFFE0489B, 0xFF1FA463, 0xFFE07A1F, 0xFF1E88D5, 0xFFD64545};
               private static int cached = -1;
+              private static int cachedHex = 0;
 
               public static void refresh() {
                   cached = Zen.getInt("bubble_out", 0);
+                  cachedHex = Zen.get("zen_premium", true) ? Zen.getInt("bubble_hex", 0) : 0;
               }
 
               public static int override(int key) {
@@ -465,12 +467,16 @@ jobs:
                       if (cached < 0) {
                           refresh();
                       }
+                      if (key != Theme.key_chat_outBubble && key != Theme.key_chat_outBubbleGradient1) {
+                          return 0;
+                      }
+                      if (cachedHex != 0) {
+                          return cachedHex;
+                      }
                       if (cached <= 0 || cached >= OUT.length) {
                           return 0;
                       }
-                      if (key == Theme.key_chat_outBubble || key == Theme.key_chat_outBubbleGradient1) {
-                          return OUT[cached];
-                      }
+                      return OUT[cached];
                   } catch (Throwable ignore) {}
                   return 0;
               }
@@ -486,6 +492,10 @@ jobs:
 
               public static int color(int which, int orig) {
                   try {
+                      if (which != 0 && Zen.get("zen_premium", true)) {
+                          int h = Zen.getInt("tab_hex", 0);
+                          if (h != 0) return h;
+                      }
                       int i = Zen.getInt("tab_color", 0);
                       if (i <= 0 || i >= P.length || which == 0) return orig;
                       return P[i];
@@ -804,6 +814,7 @@ jobs:
                       boolean n = !cell.isChecked();
                       cell.setChecked(n);
                       Zen.set(key, n);
+                      ZenTheme.refresh();
                   });
                   list.addView(cell, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
               }
@@ -817,6 +828,26 @@ jobs:
                       b.setText(prefix + names[n]);
                   });
                   list.addView(b);
+              }
+
+              private void hexDialog(final Context c, final String key, final String title) {
+                  final android.widget.EditText et = new android.widget.EditText(c);
+                  et.setHint("#7B4DFF");
+                  et.setSingleLine(true);
+                  new android.app.AlertDialog.Builder(c).setTitle(title).setView(et).setPositiveButton("OK", (d, w) -> {
+                      try {
+                          String t = et.getText().toString().trim();
+                          if (!t.startsWith("#")) {
+                              t = "#" + t;
+                          }
+                          int col = android.graphics.Color.parseColor(t) | 0xFF000000;
+                          Zen.setInt(key, col);
+                          ZenTheme.refresh();
+                          Toast.makeText(c, ru() ? "Цвет сохранён. Перезапустите приложение." : "Color saved. Restart the app.", Toast.LENGTH_LONG).show();
+                      } catch (Throwable e) {
+                          Toast.makeText(c, ru() ? "Неверный код. Пример: #7B4DFF" : "Invalid code. Example: #7B4DFF", Toast.LENGTH_LONG).show();
+                      }
+                  }).setNegativeButton(ru() ? "Отмена" : "Cancel", null).show();
               }
 
               private void folder(Context c, LinearLayout list, String title, String sub, final int sec) {
@@ -842,7 +873,7 @@ jobs:
               public View createView(Context context) {
                   actionBar.setBackButtonImage(R.drawable.ic_ab_back);
                   actionBar.setAllowOverlayTitle(true);
-                  String[] titles = ru() ? new String[]{"Настройки ZenGram", "Обновления", "Интерфейс", "Сообщения", "Защита", "Ghost Mode", "О ZenGram"} : new String[]{"ZenGram settings", "Updates", "Interface", "Messages", "Protection", "Ghost Mode", "About ZenGram"};
+                  String[] titles = ru() ? new String[]{"Настройки ZenGram", "Обновления", "Интерфейс", "Сообщения", "Защита", "Ghost Mode", "О ZenGram", "Zen Premium"} : new String[]{"ZenGram settings", "Updates", "Interface", "Messages", "Protection", "Ghost Mode", "About ZenGram", "Zen Premium"};
                   actionBar.setTitle(titles[section >= 0 && section < titles.length ? section : 0]);
                   actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
                       @Override
@@ -861,21 +892,27 @@ jobs:
                   final Context ctx = context;
 
                   if (section == 0) {
-                      list.addView(label(context, ru() ? "Быстрое оформление" : "Quick style"));
-                      list.addView(button(context, ru() ? "Новогодний набор (одним нажатием)" : "New Year set (one tap)", v -> {
-                          Zen.setInt("tab_color", 5);
-                          Zen.setInt("bubble_out", 5);
-                          Zen.setInt("glass_alpha", 1);
-                          ZenTheme.refresh();
-                          Toast.makeText(ctx, ru() ? "Новогодний набор применён. Перезапустите приложение." : "New Year set applied. Restart the app.", Toast.LENGTH_LONG).show();
-                      }));
                       list.addView(label(context, ru() ? "Разделы" : "Sections"));
+                      folder(context, list, "Zen Premium", ru() ? "Бесплатный, только оформление" : "Free, cosmetic only", 7);
                       folder(context, list, ru() ? "Обновления" : "Updates", ru() ? "Проверка и страница версий" : "Check and releases page", 1);
                       folder(context, list, ru() ? "Интерфейс" : "Interface", ru() ? "Цвета, стекло, истории, меню" : "Colors, glass, stories, menu", 2);
                       folder(context, list, ru() ? "Сообщения" : "Messages", ru() ? "Удалённые сообщения" : "Deleted messages", 3);
                       folder(context, list, ru() ? "Защита" : "Protection", ru() ? "Скриншоты и запись экрана" : "Screenshots and screen recording", 4);
                       folder(context, list, "Ghost Mode", ru() ? "Статусы и прочтения" : "Statuses and read marks", 5);
                       folder(context, list, ru() ? "О ZenGram" : "About ZenGram", ru() ? "Версия и создатель" : "Version and creator", 6);
+                  } else if (section == 7) {
+                      list.addView(label(context, "Zen Premium"));
+                      toggle(context, list, ru() ? "Включить Zen Premium" : "Enable Zen Premium", "zen_premium", true);
+                      list.addView(label(context, ru() ? "Свои цвета (применяются после перезапуска)" : "Custom colors (apply after restart)"));
+                      list.addView(button(context, ru() ? "Свой цвет моих сообщений (HEX)" : "Custom my messages color (HEX)", v -> hexDialog(ctx, "bubble_hex", ru() ? "Цвет моих сообщений" : "My messages color")));
+                      list.addView(button(context, ru() ? "Свой цвет нижней панели (HEX)" : "Custom bottom bar color (HEX)", v -> hexDialog(ctx, "tab_hex", ru() ? "Цвет нижней панели" : "Bottom bar color")));
+                      list.addView(button(context, ru() ? "Сбросить свои цвета" : "Reset custom colors", v -> {
+                          Zen.setInt("bubble_hex", 0);
+                          Zen.setInt("tab_hex", 0);
+                          ZenTheme.refresh();
+                          Toast.makeText(ctx, ru() ? "Свои цвета сброшены. Перезапустите приложение." : "Custom colors reset. Restart the app.", Toast.LENGTH_LONG).show();
+                      }));
+                      list.addView(label(context, ru() ? "Zen Premium бесплатный и работает только на вашем телефоне. Он не включает настоящий Telegram Premium и не даёт серверных функций, другие пользователи его не видят. Примеры кодов: #7B4DFF, #E0489B, #1FA463. Если Zen Premium выключен, свои цвета не применяются." : "Zen Premium is free and works only on your phone. It does not enable real Telegram Premium or any server features, and other users do not see it. Examples: #7B4DFF, #E0489B, #1FA463. If Zen Premium is off, custom colors are not applied."));
                   } else if (section == 1) {
                       list.addView(label(context, ru() ? "Обновления" : "Updates"));
                       toggle(context, list, ru() ? "Проверять обновления" : "Check for updates", "update_check", true);
@@ -898,6 +935,8 @@ jobs:
                           Zen.setInt("tab_color", 0);
                           Zen.setInt("bubble_out", 0);
                           Zen.setInt("glass_alpha", 0);
+                          Zen.setInt("bubble_hex", 0);
+                          Zen.setInt("tab_hex", 0);
                           ZenTheme.refresh();
                           Toast.makeText(ctx, ru() ? "Оформление сброшено. Перезапустите приложение." : "Style reset. Restart the app.", Toast.LENGTH_LONG).show();
                       }));
