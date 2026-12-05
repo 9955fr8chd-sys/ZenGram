@@ -9,21 +9,19 @@ jobs:
       - name: Print code
         run: |
           J=TMessagesProj/src/main/java/org/telegram
-          C=$J/ui/Cells/ChatMessageCell.java
           f() { cut -c1-190 | fold -s -w 52; }
-          show() { awk -v a="$2" -v b="$3" 'NR>=a && NR<=b {printf "%d: %s\n", NR, $0}' "$1" | cut -c1-190 | fold -s -w 52; }
           {
-            echo "## A. time drawing in ChatMessageCell"
+            echo "## A. files using SnowflakesEffect"
             echo '```'
-            grep -n 'drawTime\|timeLayout.draw\|currentTimeString' $C | f | head -30
+            grep -rln 'SnowflakesEffect' --include=*.java $J | head -12
             echo '```'
-            echo "## B. start of drawTime"
+            echo "## B. usages"
             echo '```'
-            N=$(grep -n 'void drawTime' $C | head -1 | cut -d: -f1)
-            [ -n "$N" ] && show $C $N $((N+40))
+            grep -rn 'SnowflakesEffect' --include=*.java $J | grep -v 'import ' | f | head -24
             echo '```'
-            echo "## C. message id accessor"
+            echo "## C. event type"
             echo '```'
-            grep -n 'public int getId()' $J/messenger/MessageObject.java | f
+            grep -n 'getEventType' $J/ui/ActionBar/Theme.java | f | head -8
+            grep -rn 'getEventType()' --include=*.java $J | f | head -12
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
