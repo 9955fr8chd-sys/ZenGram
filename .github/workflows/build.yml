@@ -160,7 +160,12 @@ jobs:
           for k in 2:64 3:25 4:169 5:131 6:153; do
             n=${k%%:*}
             h=${k##*:}
-            $IM "$ICON" -modulate 100,100,$h /tmp/v$n.png
+            if [ -f icons/$n.png ]; then
+              echo "Using custom icon icons/$n.png"
+              cp icons/$n.png /tmp/v$n.png
+            else
+              $IM "$ICON" -modulate 100,100,$h /tmp/v$n.png
+            fi
             for d in mdpi:48:108 hdpi:72:162 xhdpi:96:216 xxhdpi:144:324 xxxhdpi:192:432; do
               IFS=: read dn s f <<< "$d"
               D=$R/mipmap-$dn
@@ -389,6 +394,94 @@ jobs:
           }
           '''
           open(J + 'messenger/Zen.java', 'w', encoding='utf-8').write(ZEN)
+
+          NICK = r'''package org.telegram.messenger;
+
+          public class ZenNick {
+              public static final char MARK = '\u2060';
+              private static final int[][] C = {
+                  {0, 0},
+                  {0xFFFF3B30, 0xFFFF9500, 0xFFFFE600, 0xFF34C759, 0xFF00C7FF, 0xFF5856D6, 0xFFFF2D95, 0xFFFF3B30},
+                  {0xFFF2F2F2, 0xFF8A8A8A, 0xFF3C3C3C, 0xFF8A8A8A, 0xFFF2F2F2},
+                  {0xFF00F5FF, 0xFFFF00E5, 0xFF7CFF00, 0xFF00F5FF},
+                  {0xFFFF2D00, 0xFFFF9500, 0xFFFFE600, 0xFFFF2D00},
+                  {0xFF7FDBFF, 0xFFFFFFFF, 0xFF3D9BFF, 0xFF7FDBFF},
+                  {0xFFB07CFF, 0xFFFF6FB5, 0xFF7B4DFF, 0xFFB07CFF},
+                  {0xFFFFD700, 0xFFFFF4A3, 0xFFC9971C, 0xFFFFD700}
+              };
+
+              public static String code(int id) {
+                  StringBuilder sb = new StringBuilder();
+                  sb.append(MARK);
+                  for (int i = 2; i >= 0; i--) {
+                      sb.append(((id >> i) & 1) == 1 ? '\u200C' : '\u200B');
+                  }
+                  return sb.toString();
+              }
+
+              public static int find(CharSequence s) {
+                  try {
+                      if (s == null) return 0;
+                      int n = s.length();
+                      for (int i = 0; i + 3 < n; i++) {
+                          if (s.charAt(i) == MARK) {
+                              int id = 0;
+                              boolean ok = true;
+                              for (int k = 1; k <= 3; k++) {
+                                  char c = s.charAt(i + k);
+                                  if (c == '\u200B') {
+                                      id = id << 1;
+                                  } else if (c == '\u200C') {
+                                      id = (id << 1) | 1;
+                                  } else {
+                                      ok = false;
+                                      break;
+                                  }
+                              }
+                              if (ok && id >= 1 && id < C.length) return id;
+                          }
+                      }
+                  } catch (Throwable ignore) {}
+                  return 0;
+              }
+
+              public static class Span extends android.text.style.CharacterStyle implements android.text.style.UpdateAppearance {
+                  private final int id;
+
+                  public Span(int id) {
+                      this.id = id;
+                  }
+
+                  @Override
+                  public void updateDrawState(android.text.TextPaint p) {
+                      try {
+                          if (id < 1 || id >= C.length) return;
+                          float w = AndroidUtilities.dp(140);
+                          float off = (System.currentTimeMillis() % 4000L) / 4000f * w * 2f;
+                          android.graphics.LinearGradient g = new android.graphics.LinearGradient(0, 0, w, 0, C[id], null, android.graphics.Shader.TileMode.MIRROR);
+                          android.graphics.Matrix m = new android.graphics.Matrix();
+                          m.setTranslate(off, 0);
+                          g.setLocalMatrix(m);
+                          p.setShader(g);
+                      } catch (Throwable ignore) {}
+                  }
+              }
+
+              public static CharSequence style(CharSequence s) {
+                  try {
+                      if (s == null || !Zen.get("nick_styles", true)) return s;
+                      int id = find(s);
+                      if (id == 0) return s;
+                      android.text.SpannableString sp = new android.text.SpannableString(s);
+                      sp.setSpan(new Span(id), 0, sp.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                      return sp;
+                  } catch (Throwable t) {
+                      return s;
+                  }
+              }
+          }
+          '''
+          open(J + 'messenger/ZenNick.java', 'w', encoding='utf-8').write(NICK)
 
           DELETED = r'''package org.telegram.messenger;
 
@@ -760,6 +853,7 @@ jobs:
           import org.telegram.messenger.R;
           import org.telegram.messenger.Zen;
           import org.telegram.messenger.ZenGramBadge;
+          import org.telegram.messenger.ZenNick;
           import org.telegram.messenger.ZenSecure;
           import org.telegram.messenger.ZenTheme;
           import org.telegram.messenger.ZenUpdate;
@@ -784,6 +878,34 @@ jobs:
 
               private static boolean ru() {
                   return "ru".equals(java.util.Locale.getDefault().getLanguage());
+              }
+
+              private static class NickPreview extends TextView {
+                  NickPreview(Context c) {
+                      super(c);
+                      setTextSize(22);
+                      setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                      setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+                      setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+                      setPadding(AndroidUtilities.dp(21), AndroidUtilities.dp(16), AndroidUtilities.dp(21), AndroidUtilities.dp(16));
+                  }
+
+                  void setStyle(int id) {
+                      String name = ru() ? "Ваш ник" : "Your name";
+                      if (id > 0) {
+                          android.text.SpannableString sp = new android.text.SpannableString(name);
+                          sp.setSpan(new ZenNick.Span(id), 0, name.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                          setText(sp);
+                      } else {
+                          setText(name);
+                      }
+                  }
+
+                  @Override
+                  protected void onDraw(android.graphics.Canvas canvas) {
+                      super.onDraw(canvas);
+                      postInvalidateOnAnimation();
+                  }
               }
 
               private TextView label(Context c, String text) {
@@ -893,9 +1015,9 @@ jobs:
 
                   if (section == 0) {
                       list.addView(label(context, ru() ? "Разделы" : "Sections"));
-                      folder(context, list, "Zen Premium", ru() ? "Бесплатный, только оформление" : "Free, cosmetic only", 7);
+                      folder(context, list, "Zen Premium", ru() ? "Свои цвета и стиль ника" : "Custom colors and nick style", 7);
                       folder(context, list, ru() ? "Обновления" : "Updates", ru() ? "Проверка и страница версий" : "Check and releases page", 1);
-                      folder(context, list, ru() ? "Интерфейс" : "Interface", ru() ? "Цвета, стекло, истории, меню" : "Colors, glass, stories, menu", 2);
+                      folder(context, list, ru() ? "Интерфейс" : "Interface", ru() ? "Цвета, стекло, снег, истории, меню" : "Colors, glass, snow, stories, menu", 2);
                       folder(context, list, ru() ? "Сообщения" : "Messages", ru() ? "Удалённые сообщения" : "Deleted messages", 3);
                       folder(context, list, ru() ? "Защита" : "Protection", ru() ? "Скриншоты и запись экрана" : "Screenshots and screen recording", 4);
                       folder(context, list, "Ghost Mode", ru() ? "Статусы и прочтения" : "Statuses and read marks", 5);
@@ -912,7 +1034,34 @@ jobs:
                           ZenTheme.refresh();
                           Toast.makeText(ctx, ru() ? "Свои цвета сброшены. Перезапустите приложение." : "Custom colors reset. Restart the app.", Toast.LENGTH_LONG).show();
                       }));
-                      list.addView(label(context, ru() ? "Zen Premium бесплатный и работает только на вашем телефоне. Он не включает настоящий Telegram Premium и не даёт серверных функций, другие пользователи его не видят. Примеры кодов: #7B4DFF, #E0489B, #1FA463. Если Zen Premium выключен, свои цвета не применяются." : "Zen Premium is free and works only on your phone. It does not enable real Telegram Premium or any server features, and other users do not see it. Examples: #7B4DFF, #E0489B, #1FA463. If Zen Premium is off, custom colors are not applied."));
+                      list.addView(label(context, ru() ? "Zen Premium бесплатный и работает только на вашем телефоне. Он не включает настоящий Telegram Premium и не даёт серверных функций. Примеры кодов: #7B4DFF, #E0489B, #1FA463." : "Zen Premium is free and works only on your phone. It does not enable real Telegram Premium or any server features. Examples: #7B4DFF, #E0489B, #1FA463."));
+
+                      list.addView(label(context, ru() ? "Стиль ника (его видят пользователи ZenGram)" : "Nick style (seen by ZenGram users)"));
+                      final String[] ns = ru() ? new String[]{"Нет", "Радуга", "Серо-белый", "Неон", "Огонь", "Лёд", "Фиолетовый", "Золото"} : new String[]{"None", "Rainbow", "Gray-white", "Neon", "Fire", "Ice", "Violet", "Gold"};
+                      final String npre = ru() ? "Стиль: " : "Style: ";
+                      final NickPreview prev = new NickPreview(context);
+                      prev.setStyle(Zen.getInt("nick_style", 0) % ns.length);
+                      final TextView nb = button(context, npre + ns[Zen.getInt("nick_style", 0) % ns.length], null);
+                      nb.setOnClickListener(v -> {
+                          int n = (Zen.getInt("nick_style", 0) + 1) % ns.length;
+                          Zen.setInt("nick_style", n);
+                          nb.setText(npre + ns[n]);
+                          prev.setStyle(n);
+                      });
+                      list.addView(nb);
+                      list.addView(prev);
+                      list.addView(button(context, ru() ? "Скопировать код стиля" : "Copy style code", v -> {
+                          int id = Zen.getInt("nick_style", 0);
+                          if (id <= 0) {
+                              Toast.makeText(ctx, ru() ? "Сначала выберите стиль" : "Choose a style first", Toast.LENGTH_LONG).show();
+                              return;
+                          }
+                          android.content.ClipboardManager cm = (android.content.ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+                          cm.setPrimaryClip(android.content.ClipData.newPlainText("zen", ZenNick.code(id)));
+                          Toast.makeText(ctx, ru() ? "Код скопирован. Вставьте его в конец имени в профиле." : "Code copied. Paste it at the end of your name in the profile.", Toast.LENGTH_LONG).show();
+                      }));
+                      toggle(context, list, ru() ? "Показывать стили ников других" : "Show nick styles of others", "nick_styles", true);
+                      list.addView(label(context, ru() ? "Как включить: выберите стиль, нажмите «Скопировать код стиля», откройте Настройки, Изменить профиль и вставьте код в конец имени (он невидимый). Другие пользователи ZenGram увидят ваше имя переливающимся в списке чатов и в группах. В обычном Telegram имя выглядит как раньше. Telegram может удалить невидимые символы: проверьте на втором аккаунте." : "How to enable: choose a style, tap Copy style code, open Settings, Edit profile and paste the code at the end of your name (it is invisible). Other ZenGram users will see your name shimmering in the chat list and in groups. In regular Telegram the name looks as before. Telegram may remove invisible characters: test on a second account."));
                   } else if (section == 1) {
                       list.addView(label(context, ru() ? "Обновления" : "Updates"));
                       toggle(context, list, ru() ? "Проверять обновления" : "Check for updates", "update_check", true);
@@ -926,6 +1075,7 @@ jobs:
                       list.addView(label(context, ru() ? "Долгое нажатие на «Проверить обновление сейчас» показывает пример окна обновления." : "Long press on the check button shows a preview of the update window."));
                   } else if (section == 2) {
                       list.addView(label(context, ru() ? "Интерфейс (применяется после перезапуска)" : "Interface (applies after restart)"));
+                      toggle(context, list, ru() ? "Снег на экране" : "Snow effect", "zen_snow", false);
                       toggle(context, list, ru() ? "Скрыть полосу историй" : "Hide stories bar", "hide_stories", false);
                       toggle(context, list, ru() ? "Скрыть Premium, Business и подарок в настройках" : "Hide Premium, Business and gift in settings", "hide_premium_menu", false);
                       cycle(context, list, ru() ? "Цвет нижней панели: " : "Bottom bar color: ", ru() ? new String[]{"Стандартный", "Фиолетовый", "Розовый", "Зелёный", "Оранжевый", "Голубой", "Красный"} : new String[]{"Default", "Purple", "Pink", "Green", "Orange", "Cyan", "Red"}, "tab_color");
@@ -1008,8 +1158,10 @@ jobs:
           ZPATCH = '\n { int zc = org.telegram.messenger.ZenTheme.override(key); if (zc != 0) return zc; }\n'
           s, z1 = re.subn(r'(public static int getColor\(int key, boolean\[\] isDefault, boolean ignoreAnimation\) \{)', lambda m: m.group(1) + ZPATCH, s, count=1)
           s, z2 = re.subn(r'(public static int getColor\(int key, ResourcesProvider provider\) \{)', lambda m: m.group(1) + ZPATCH, s, count=1)
+          s, z3 = re.subn(r'(public static int getEventType\(\) \{)', lambda m: m.group(1) + '\n if (org.telegram.messenger.Zen.get("zen_snow", false)) { return 0; }\n', s, count=1)
           open(p, 'w', encoding='utf-8').write(s)
           print('bubble color override patched:', z1, z2)
+          print('snow event type patched:', z3)
 
           p = J + 'ui/Components/glass/GlassTabView.java'
           s = open(p, encoding='utf-8').read()
@@ -1036,11 +1188,19 @@ jobs:
           open(p, 'w', encoding='utf-8').write(s)
           print('stories visibility patched:', g2)
 
+          p = J + 'ui/Cells/DialogCell.java'
+          s = open(p, encoding='utf-8').read()
+          s, nk1 = re.subn(r'(nameLayout\s*=\s*(?:new\s+StaticLayout|StaticLayoutEx\.createStaticLayout)\()nameStringFinal\b', r'\1org.telegram.messenger.ZenNick.style(nameStringFinal)', s)
+          open(p, 'w', encoding='utf-8').write(s)
+          print('nick style in chat list patched:', nk1)
+
           p = J + 'ui/Cells/ChatMessageCell.java'
           s = open(p, encoding='utf-8').read()
           s, d1 = re.subn(r'(public void drawTime\(Canvas canvas, float alpha, boolean fromParent\) \{)', lambda m: m.group(1) + '\n try { if (currentMessageObject != null) { org.telegram.messenger.ZenDeleted.draw(canvas, currentMessageObject.getDialogId(), currentMessageObject.getId(), drawTimeX, drawTimeY); } } catch (Throwable ignore) {}\n', s, count=1)
+          s, nk2 = re.subn(r'(nameLayout\s*=\s*new\s+StaticLayout\()nameStringFinal\b', r'\1org.telegram.messenger.ZenNick.style(nameStringFinal)', s)
           open(p, 'w', encoding='utf-8').write(s)
           print('deleted mark in message cell patched:', d1)
+          print('nick style in messages patched:', nk2)
 
           p = J + 'messenger/MessagesController.java'
           s = open(p, encoding='utf-8').read()
