@@ -10,24 +10,25 @@ jobs:
         run: |
           J=TMessagesProj/src/main/java/org/telegram
           f() { cut -c1-190 | fold -s -w 52; }
-          show() { awk -v a="$2" -v b="$3" 'NR>=a && NR<=b {printf "%d: %s\n", NR, $0}' "$1" | cut -c1-190 | fold -s -w 52; }
           {
-            echo "## A. getEventType body"
+            echo "## A. name draw in DialogCell"
             echo '```'
-            T=$J/ui/ActionBar/Theme.java
-            N=$(grep -n 'public static int getEventType' $T | head -1 | cut -d: -f1)
-            show $T $N $((N+30))
+            grep -n 'nameLayout.draw\|nameLayout = ' $J/ui/Cells/DialogCell.java | f | head -12
             echo '```'
-            echo "## B. SimpleTextView text paint"
+            echo "## B. name draw in chat message"
             echo '```'
-            grep -n 'getPaint\|textPaint\b\|public void setTextColor\|public void setText(' $J/ui/ActionBar/SimpleTextView.java | f | head -14
+            grep -n 'nameLayout.draw\|nameLayout = ' $J/ui/Cells/ChatMessageCell.java | f | head -12
             echo '```'
-            echo "## C. profile name view"
+            echo "## C. SimpleTextView draw"
             echo '```'
-            grep -n 'nameTextView\[.*\] = new\|nameTextView = new' $J/ui/ProfileActivity.java | f | head -8
+            grep -n 'protected void onDraw\|void drawLayout\|textLayout.draw' $J/ui/ActionBar/SimpleTextView.java | f | head -12
             echo '```'
-            echo "## D. settings name view"
+            echo "## D. profile name"
             echo '```'
-            grep -n 'nameTextView\|TextView nameText' $J/ui/SettingsActivity.java | f | head -12
+            grep -n 'getUserName\|UserObject.getUserName' $J/ui/ProfileActivity.java | f | head -8
+            echo '```'
+            echo "## E. updateProfile request"
+            echo '```'
+            grep -rn 'TL_account_updateProfile()' --include=*.java $J | f | head -6
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
