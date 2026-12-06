@@ -12,20 +12,16 @@ jobs:
           f() { cut -c1-190 | fold -s -w 52; }
           show() { awk -v a="$2" -v b="$3" 'NR>=a && NR<=b {printf "%d: %s\n", NR, $0}' "$1" | cut -c1-190 | fold -s -w 52; }
           {
-            echo "## A. snow in SizeNotifierFrameLayout"
+            echo "## A. launcher icon list"
             echo '```'
-            grep -n 'snowflakesEffect\|getEventType' $J/ui/Components/SizeNotifierFrameLayout.java | f | head -16
+            show $J/ui/LauncherIconController.java 36 62
             echo '```'
-            echo "## B. snow in ActionBar"
+            echo "## B. built-in themes"
             echo '```'
-            show $J/ui/ActionBar/ActionBar.java 494 505
+            grep -n 'new ThemeInfo()\|\.name = "' $J/ui/ActionBar/Theme.java | f | head -30
             echo '```'
-            echo "## C. SnowflakesEffect start"
+            echo "## C. theme list screen"
             echo '```'
-            show $J/ui/Components/SnowflakesEffect.java 85 100
-            echo '```'
-            echo "## D. name set in chat list"
-            echo '```'
-            grep -n 'nameStringFinal' $J/ui/Cells/DialogCell.java | f | head -14
+            grep -n 'defaultThemes\|builtInThemes\|getThemesList\|Theme.getThemes' $J/ui/ThemeActivity.java | f | head -12
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
