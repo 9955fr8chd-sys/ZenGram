@@ -1060,8 +1060,20 @@ jobs:
                           cm.setPrimaryClip(android.content.ClipData.newPlainText("zen", ZenNick.code(id)));
                           Toast.makeText(ctx, ru() ? "Код скопирован. Вставьте его в конец имени в профиле." : "Code copied. Paste it at the end of your name in the profile.", Toast.LENGTH_LONG).show();
                       }));
+                      list.addView(button(context, ru() ? "Проверить моё имя (есть ли код)" : "Check my name (is the code there)", v -> {
+                          try {
+                              org.telegram.tgnet.TLRPC.User u = org.telegram.messenger.UserConfig.getInstance(org.telegram.messenger.UserConfig.selectedAccount).getCurrentUser();
+                              String fn = u.first_name == null ? "" : u.first_name;
+                              String ln = u.last_name == null ? "" : u.last_name;
+                              int id = ZenNick.find(fn + ln);
+                              String msg = ru() ? ("Имя: " + fn.length() + " + " + ln.length() + " символов. Код стиля: " + id + (id == 0 ? " (Telegram вырезал код или его нет в имени)" : " (код на месте)")) : ("Name: " + fn.length() + " + " + ln.length() + " chars. Style code: " + id + (id == 0 ? " (removed by Telegram or missing)" : " (code is present)"));
+                              Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show();
+                          } catch (Throwable e) {
+                              Toast.makeText(ctx, "Error", Toast.LENGTH_LONG).show();
+                          }
+                      }));
                       toggle(context, list, ru() ? "Показывать стили ников других" : "Show nick styles of others", "nick_styles", true);
-                      list.addView(label(context, ru() ? "Как включить: выберите стиль, нажмите «Скопировать код стиля», откройте Настройки, Изменить профиль и вставьте код в конец имени (он невидимый). Другие пользователи ZenGram увидят ваше имя переливающимся в списке чатов и в группах. В обычном Telegram имя выглядит как раньше. Telegram может удалить невидимые символы: проверьте на втором аккаунте." : "How to enable: choose a style, tap Copy style code, open Settings, Edit profile and paste the code at the end of your name (it is invisible). Other ZenGram users will see your name shimmering in the chat list and in groups. In regular Telegram the name looks as before. Telegram may remove invisible characters: test on a second account."));
+                      list.addView(label(context, ru() ? "Как включить: выберите стиль, нажмите «Скопировать код стиля», откройте Настройки, Изменить профиль и вставьте код в конец имени (он невидимый). Потом нажмите «Проверить моё имя». Другие пользователи ZenGram увидят ваше имя переливающимся в списке чатов и в группах. В обычном Telegram имя выглядит как раньше." : "How to enable: choose a style, tap Copy style code, open Settings, Edit profile and paste the code at the end of your name (it is invisible). Then tap Check my name. Other ZenGram users will see your name shimmering in the chat list and in groups. In regular Telegram the name looks as before."));
                   } else if (section == 1) {
                       list.addView(label(context, ru() ? "Обновления" : "Updates"));
                       toggle(context, list, ru() ? "Проверять обновления" : "Check for updates", "update_check", true);
@@ -1159,9 +1171,19 @@ jobs:
           s, z1 = re.subn(r'(public static int getColor\(int key, boolean\[\] isDefault, boolean ignoreAnimation\) \{)', lambda m: m.group(1) + ZPATCH, s, count=1)
           s, z2 = re.subn(r'(public static int getColor\(int key, ResourcesProvider provider\) \{)', lambda m: m.group(1) + ZPATCH, s, count=1)
           s, z3 = re.subn(r'(public static int getEventType\(\) \{)', lambda m: m.group(1) + '\n if (org.telegram.messenger.Zen.get("zen_snow", false)) { return 0; }\n', s, count=1)
+          s, z4 = re.subn(r'(public static boolean canStartHolidayAnimation\(\) \{)', lambda m: m.group(1) + '\n if (org.telegram.messenger.Zen.get("zen_snow", false)) { return true; }\n', s, count=1)
           open(p, 'w', encoding='utf-8').write(s)
           print('bubble color override patched:', z1, z2)
-          print('snow event type patched:', z3)
+          print('snow event type patched:', z3, ', canStartHolidayAnimation patched:', z4)
+
+          p = J + 'ui/Components/SizeNotifierFrameLayout.java'
+          s = open(p, encoding='utf-8').read()
+          s, sn1 = re.subn(r'if \((.*)\)\s*\{(\s*if \(snowflakesEffect == null\))', lambda m: 'if ((%s) || org.telegram.messenger.Zen.get("zen_snow", false)) {%s' % (m.group(1), m.group(2)), s, count=1)
+          open(p, 'w', encoding='utf-8').write(s)
+          print('chat snow patched:', sn1)
+          i = s.find('snowflakesEffect == null')
+          if i >= 0:
+              print('chat snow context:', s[max(0, i - 260):i + 40].replace('\n', ' | '))
 
           p = J + 'ui/Components/glass/GlassTabView.java'
           s = open(p, encoding='utf-8').read()
