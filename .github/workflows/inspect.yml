@@ -10,25 +10,22 @@ jobs:
         run: |
           J=TMessagesProj/src/main/java/org/telegram
           f() { cut -c1-190 | fold -s -w 52; }
+          show() { awk -v a="$2" -v b="$3" 'NR>=a && NR<=b {printf "%d: %s\n", NR, $0}' "$1" | cut -c1-190 | fold -s -w 52; }
           {
-            echo "## A. name draw in DialogCell"
+            echo "## A. snow in SizeNotifierFrameLayout"
             echo '```'
-            grep -n 'nameLayout.draw\|nameLayout = ' $J/ui/Cells/DialogCell.java | f | head -12
+            grep -n 'snowflakesEffect\|getEventType' $J/ui/Components/SizeNotifierFrameLayout.java | f | head -16
             echo '```'
-            echo "## B. name draw in chat message"
+            echo "## B. snow in ActionBar"
             echo '```'
-            grep -n 'nameLayout.draw\|nameLayout = ' $J/ui/Cells/ChatMessageCell.java | f | head -12
+            show $J/ui/ActionBar/ActionBar.java 494 505
             echo '```'
-            echo "## C. SimpleTextView draw"
+            echo "## C. SnowflakesEffect start"
             echo '```'
-            grep -n 'protected void onDraw\|void drawLayout\|textLayout.draw' $J/ui/ActionBar/SimpleTextView.java | f | head -12
+            show $J/ui/Components/SnowflakesEffect.java 85 100
             echo '```'
-            echo "## D. profile name"
+            echo "## D. name set in chat list"
             echo '```'
-            grep -n 'getUserName\|UserObject.getUserName' $J/ui/ProfileActivity.java | f | head -8
-            echo '```'
-            echo "## E. updateProfile request"
-            echo '```'
-            grep -rn 'TL_account_updateProfile()' --include=*.java $J | f | head -6
+            grep -n 'nameStringFinal' $J/ui/Cells/DialogCell.java | f | head -14
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
