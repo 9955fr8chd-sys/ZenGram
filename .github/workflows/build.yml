@@ -230,7 +230,7 @@ jobs:
           BADGE=$(find . -iname 'creator_badge*.png' -not -path './.git/*' -not -path './TMessagesProj/*' | head -1)
           echo "Badge file: $BADGE"
           if [ -n "$BADGE" ]; then SRC="$BADGE"; else echo "drawing badge"; SRC=/tmp/badge_gen.png; fi
-          $IM "$SRC" -resize 62x62 -background none -gravity center -extent 96x96 $R/drawable-nodpi/creator_badge.png
+          $IM "$SRC" -resize 44x44 -background none -gravity center -extent 96x96 $R/drawable-nodpi/creator_badge.png
       - name: Creator badge, update check, settings screen and words
         env:
           RUN: ${{ github.run_number }}
