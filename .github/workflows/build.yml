@@ -1433,7 +1433,97 @@ jobs:
               open(fp, 'w', encoding='utf-8').write(t)
               print('icon names added to', d, ', winter:', winter)
           PY
-      - name: Build
+      - name: Snow and nick fix
+        run: |
+          python3 - <<'PY'
+          J = 'TMessagesProj/src/main/java/org/telegram/'
+          SNOW = r'''package org.telegram.messenger;
+
+          public class ZenSnow {
+              private static final int N = 80;
+              private static float[] x = new float[N], y = new float[N], r = new float[N], v = new float[N], ph = new float[N];
+              private static boolean init;
+              private static long last;
+              private static final android.graphics.Paint P = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+              private static final android.graphics.Paint O = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+              public static void draw(android.graphics.Canvas c, android.view.View view) {
+                  try {
+                      int w = view.getMeasuredWidth();
+                      int h = view.getMeasuredHeight();
+                      if (w <= 0 || h <= 0) return;
+                      long now = android.os.SystemClock.elapsedRealtime();
+                      float dt = last == 0 ? 16f : Math.min(50f, (float) (now - last));
+                      last = now;
+                      if (!init) {
+                          java.util.Random rnd = new java.util.Random();
+                          for (int i = 0; i < N; i++) {
+                              x[i] = rnd.nextFloat() * w;
+                              y[i] = rnd.nextFloat() * h;
+                              r[i] = AndroidUtilities.dp(1.5f) + rnd.nextFloat() * AndroidUtilities.dp(2.5f);
+                              v[i] = 0.5f + rnd.nextFloat() * 1.3f;
+                              ph[i] = rnd.nextFloat() * 6.28f;
+                          }
+                          init = true;
+                      }
+                      P.setColor(0xE6FFFFFF);
+                      P.setStyle(android.graphics.Paint.Style.FILL);
+                      O.setColor(0x558FB4FF);
+                      O.setStyle(android.graphics.Paint.Style.STROKE);
+                      O.setStrokeWidth(AndroidUtilities.dp(0.6f));
+                      for (int i = 0; i < N; i++) {
+                          y[i] += v[i] * dt / 16f * AndroidUtilities.density;
+                          x[i] += (float) Math.sin(now / 800f + ph[i]) * 0.5f;
+                          if (y[i] > h + 10) {
+                              y[i] = -10;
+                              x[i] = (float) (Math.random() * w);
+                          }
+                          c.drawCircle(x[i], y[i], r[i], P);
+                          c.drawCircle(x[i], y[i], r[i], O);
+                      }
+                      view.postInvalidateOnAnimation();
+                  } catch (Throwable ignore) {}
+              }
+          }
+          '''
+          open(J + 'messenger/ZenSnow.java', 'w', encoding='utf-8').write(SNOW)
+
+          import re
+          p = J + 'ui/Components/SizeNotifierFrameLayout.java'
+          s = open(p, encoding='utf-8').read()
+          s = s.replace(' || org.telegram.messenger.Zen.get("zen_snow", false)', '')
+          s, a = re.subn(r'(private void checkSnowflake\(Canvas canvas\) \{)', lambda m: m.group(1) + '\n if (org.telegram.messenger.Zen.get("zen_snow", false)) { org.telegram.messenger.ZenSnow.draw(canvas, this); }\n', s, count=1)
+          open(p, 'w', encoding='utf-8').write(s)
+          print('own snow patched:', a)
+
+          p = J + 'messenger/ZenNick.java'
+          s = open(p, encoding='utf-8').read()
+          KEEP = '''public static String keep(String name, String a, String b) {
+                  try {
+                      if (name == null || find(name) > 0) return name;
+                      int id = find((a == null ? "" : a) + (b == null ? "" : b));
+                      if (id > 0) return name + code(id);
+                  } catch (Throwable ignore) {}
+                  return name;
+              }
+
+              public static CharSequence style('''
+          s, b = re.subn(r'public static CharSequence style\(', lambda m: KEEP, s, count=1)
+          open(p, 'w', encoding='utf-8').write(s)
+          print('ZenNick.keep added:', b)
+
+          p = J + 'messenger/UserObject.java'
+          s = open(p, encoding='utf-8').read()
+          s, c = re.subn(r'(String name = AndroidUtilities\.removeRTL\(AndroidUtilities\.removeDiacritics\(ContactsController\.formatName\(user\.first_name, user\.last_name\)\)\);)', lambda m: m.group(1) + '\n name = org.telegram.messenger.ZenNick.keep(name, user.first_name, user.last_name);', s, count=1)
+          open(p, 'w', encoding='utf-8').write(s)
+          print('getUserName keeps style code:', c)
+
+          p = J + 'ui/Cells/DialogCell.java'
+          s = open(p, encoding='utf-8').read()
+          s, d = re.subn(r'CharSequence nameStringFinal = nameString;', 'CharSequence nameStringFinal = org.telegram.messenger.ZenNick.style(nameString);', s, count=1)
+          open(p, 'w', encoding='utf-8').write(s)
+          print('dialog name styled early:', d)
+          PY      - name: Build
         env:
           KEY_PASS: ${{ secrets.KEY_PASS }}
         run: |
