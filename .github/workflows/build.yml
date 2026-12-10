@@ -1229,9 +1229,6 @@ jobs:
           s, sn1 = re.subn(r'if \((.*)\)\s*\{(\s*if \(snowflakesEffect == null\))', lambda m: 'if ((%s) || org.telegram.messenger.Zen.get("zen_snow", false)) {%s' % (m.group(1), m.group(2)), s, count=1)
           open(p, 'w', encoding='utf-8').write(s)
           print('chat snow patched:', sn1)
-          i = s.find('snowflakesEffect == null')
-          if i >= 0:
-              print('chat snow context:', s[max(0, i - 260):i + 40].replace('\n', ' | '))
 
           p = J + 'ui/Components/glass/GlassTabView.java'
           s = open(p, encoding='utf-8').read()
@@ -1436,6 +1433,7 @@ jobs:
       - name: Snow and nick fix
         run: |
           python3 - <<'PY'
+          import re
           J = 'TMessagesProj/src/main/java/org/telegram/'
           SNOW = r'''package org.telegram.messenger;
 
@@ -1488,7 +1486,6 @@ jobs:
           '''
           open(J + 'messenger/ZenSnow.java', 'w', encoding='utf-8').write(SNOW)
 
-          import re
           p = J + 'ui/Components/SizeNotifierFrameLayout.java'
           s = open(p, encoding='utf-8').read()
           s = s.replace(' || org.telegram.messenger.Zen.get("zen_snow", false)', '')
@@ -1523,7 +1520,8 @@ jobs:
           s, d = re.subn(r'CharSequence nameStringFinal = nameString;', 'CharSequence nameStringFinal = org.telegram.messenger.ZenNick.style(nameString);', s, count=1)
           open(p, 'w', encoding='utf-8').write(s)
           print('dialog name styled early:', d)
-          PY      - name: Build
+          PY
+      - name: Build
         env:
           KEY_PASS: ${{ secrets.KEY_PASS }}
         run: |
