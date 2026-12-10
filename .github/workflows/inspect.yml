@@ -12,16 +12,27 @@ jobs:
           f() { cut -c1-190 | fold -s -w 52; }
           show() { awk -v a="$2" -v b="$3" 'NR>=a && NR<=b {printf "%d: %s\n", NR, $0}' "$1" | cut -c1-190 | fold -s -w 52; }
           {
-            echo "## A. launcher icon list"
+            echo "## A. nameString in DialogCell"
             echo '```'
-            show $J/ui/LauncherIconController.java 36 62
+            grep -n 'nameString = \|nameString=' $J/ui/Cells/DialogCell.java | f | head -14
             echo '```'
-            echo "## B. built-in themes"
+            echo "## B. getUserName"
             echo '```'
-            grep -n 'new ThemeInfo()\|\.name = "' $J/ui/ActionBar/Theme.java | f | head -30
+            U=$J/messenger/UserObject.java
+            N=$(grep -n 'public static String getUserName(TLRPC.User' $U | head -1 | cut -d: -f1)
+            show $U $N $((N+22))
             echo '```'
-            echo "## C. theme list screen"
+            echo "## C. formatName"
             echo '```'
-            grep -n 'defaultThemes\|builtInThemes\|getThemesList\|Theme.getThemes' $J/ui/ThemeActivity.java | f | head -12
+            C=$J/messenger/ContactsController.java
+            M=$(grep -n 'public static String formatName(String' $C | head -1 | cut -d: -f1)
+            show $C $M $((M+20))
+            echo '```'
+            echo "## D. checkSnowflake"
+            echo '```'
+            S=$J/ui/Components/SizeNotifierFrameLayout.java
+            K=$(grep -n 'private void checkSnowflake' $S | head -1 | cut -d: -f1)
+            show $S $K $((K+22))
+            grep -n 'checkSnowflake' $S | f
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
