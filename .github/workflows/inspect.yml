@@ -12,27 +12,23 @@ jobs:
           f() { cut -c1-190 | fold -s -w 52; }
           show() { awk -v a="$2" -v b="$3" 'NR>=a && NR<=b {printf "%d: %s\n", NR, $0}' "$1" | cut -c1-190 | fold -s -w 52; }
           {
-            echo "## A. nameString in DialogCell"
+            echo "## A. getTypeface"
             echo '```'
-            grep -n 'nameString = \|nameString=' $J/ui/Cells/DialogCell.java | f | head -14
+            A=$J/messenger/AndroidUtilities.java
+            N=$(grep -n 'public static Typeface getTypeface' $A | head -1 | cut -d: -f1)
+            show $A $N $((N+22))
             echo '```'
-            echo "## B. getUserName"
+            echo "## B. font files"
             echo '```'
-            U=$J/messenger/UserObject.java
-            N=$(grep -n 'public static String getUserName(TLRPC.User' $U | head -1 | cut -d: -f1)
-            show $U $N $((N+22))
+            find TMessagesProj/src/main/assets -iname '*.ttf' | head -12
             echo '```'
-            echo "## C. formatName"
+            echo "## C. one built-in theme"
             echo '```'
-            C=$J/messenger/ContactsController.java
-            M=$(grep -n 'public static String formatName(String' $C | head -1 | cut -d: -f1)
-            show $C $M $((M+20))
+            T=$J/ui/ActionBar/Theme.java
+            show $T 3979 4004
             echo '```'
-            echo "## D. checkSnowflake"
+            echo "## D. profile header"
             echo '```'
-            S=$J/ui/Components/SizeNotifierFrameLayout.java
-            K=$(grep -n 'private void checkSnowflake' $S | head -1 | cut -d: -f1)
-            show $S $K $((K+22))
-            grep -n 'checkSnowflake' $S | f
+            grep -n 'avatarContainer\b.*= new\|topView = new\|class TopView\|backgroundColor' $J/ui/ProfileActivity.java | f | head -12
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
