@@ -1576,6 +1576,35 @@ jobs:
                       return p;
                   }
               }
+
+              public static android.graphics.Typeface face() {
+                  try {
+                      int i = Zen.getInt("font_style", 0);
+                      if (i <= 0) return null;
+                      if (AVAIL.indexOf("," + i + ",") < 0) return null;
+                      return AndroidUtilities.getTypeface("fonts/zf_" + i + ".ttf");
+                  } catch (Throwable t) {
+                      return null;
+                  }
+              }
+
+              public static void apply(android.widget.TextView t) {
+                  try {
+                      android.graphics.Typeface f = face();
+                      if (f != null && t != null) {
+                          t.setTypeface(f);
+                      }
+                  } catch (Throwable ignore) {}
+              }
+
+              public static void paint(android.text.TextPaint p) {
+                  try {
+                      android.graphics.Typeface f = face();
+                      if (f != null && p != null) {
+                          p.setTypeface(f);
+                      }
+                  } catch (Throwable ignore) {}
+              }
           }
           '''.replace('__AV__', av)
           open(J + 'messenger/ZenFont.java', 'w', encoding='utf-8').write(FONT)
@@ -1588,28 +1617,45 @@ jobs:
           open(p, 'w', encoding='utf-8').write(s)
           print('getTypeface patched:', min(n, 1))
 
+          import re
+          p = J + 'ui/ActionBar/Theme.java'
+          s = open(p, encoding='utf-8').read()
+          s, mf = re.subn(r'(chat_msgTextPaint\s*=\s*new\s+TextPaint\([^;]*\);)', lambda m: m.group(1) + ' org.telegram.messenger.ZenFont.paint(chat_msgTextPaint);', s)
+          open(p, 'w', encoding='utf-8').write(s)
+          print('message font patched:', mf)
+
           p = J + 'ui/ZenSettingsActivity.java'
           s = open(p, encoding='utf-8').read()
+          f1 = s.count('TextView t = new TextView(c);') + s.count('TextView s = new TextView(c);')
+          s = s.replace('TextView t = new TextView(c);', 'TextView t = new TextView(c); org.telegram.messenger.ZenFont.apply(t);')
+          s = s.replace('TextView s = new TextView(c);', 'TextView s = new TextView(c); org.telegram.messenger.ZenFont.apply(s);')
+          print('settings font applied to views:', f1)
+
           anchor = 'list.addView(button(context, ru() ? "Сбросить оформление" : "Reset style", v -> {'
           add = r'''cycle(context, list, ru() ? "Шрифт: " : "Font: ", ru() ? new String[]{"Стандартный", "Montserrat", "Nunito", "Rubik", "Comfortaa", "Raleway", "Lobster", "JetBrains Mono", "Caveat"} : new String[]{"Default", "Montserrat", "Nunito", "Rubik", "Comfortaa", "Raleway", "Lobster", "JetBrains Mono", "Caveat"}, "font_style");
-                      final String[] pn = ru() ? new String[]{"Зимнее", "Закат", "Неон"} : new String[]{"Winter", "Sunset", "Neon"};
-                      list.addView(button(context, ru() ? "Готовое оформление (Зимнее / Закат / Неон)" : "Preset (Winter / Sunset / Neon)", v -> {
+                      final String[] pn = ru() ? new String[]{"Зимнее (голубое, снег, Nunito)", "Закат (оранжевое, Raleway)", "Неон (бирюзовый и фиолетовый, Comfortaa)"} : new String[]{"Winter (blue, snow, Nunito)", "Sunset (orange, Raleway)", "Neon (cyan and violet, Comfortaa)"};
+                      list.addView(button(context, ru() ? "Готовое оформление (нажимайте по кругу)" : "Preset (tap to cycle)", v -> {
                           int k = Zen.getInt("preset_i", 0) % 3;
                           if (k == 0) {
-                              Zen.setInt("tab_color", 5);
-                              Zen.setInt("bubble_out", 5);
+                              Zen.setInt("tab_hex", 0xFF4DB8FF);
+                              Zen.setInt("bubble_hex", 0xFF2B6CB0);
                               Zen.setInt("glass_alpha", 1);
+                              Zen.setInt("font_style", 2);
+                              Zen.set("zen_snow", true);
                           } else if (k == 1) {
-                              Zen.setInt("tab_color", 4);
-                              Zen.setInt("bubble_out", 4);
+                              Zen.setInt("tab_hex", 0xFFFF7A3D);
+                              Zen.setInt("bubble_hex", 0xFFD9531E);
                               Zen.setInt("glass_alpha", 0);
+                              Zen.setInt("font_style", 5);
+                              Zen.set("zen_snow", false);
                           } else {
-                              Zen.setInt("tab_color", 2);
-                              Zen.setInt("bubble_out", 1);
+                              Zen.setInt("tab_hex", 0xFF00F5FF);
+                              Zen.setInt("bubble_hex", 0xFF9B1BFF);
                               Zen.setInt("glass_alpha", 2);
+                              Zen.setInt("font_style", 4);
+                              Zen.set("zen_snow", false);
                           }
-                          Zen.setInt("bubble_hex", 0);
-                          Zen.setInt("tab_hex", 0);
+                          Zen.set("zen_premium", true);
                           Zen.setInt("preset_i", k + 1);
                           ZenTheme.refresh();
                           Toast.makeText(ctx, (ru() ? "Применено: " : "Applied: ") + pn[k] + (ru() ? ". Перезапустите приложение." : ". Restart the app."), Toast.LENGTH_LONG).show();
