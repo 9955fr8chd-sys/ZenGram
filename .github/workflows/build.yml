@@ -1441,14 +1441,16 @@ jobs:
               private static final int N = 80;
               private static float[] x = new float[N], y = new float[N], r = new float[N], v = new float[N], ph = new float[N];
               private static boolean init;
+              private static boolean scheduled;
               private static long last;
               private static final android.graphics.Paint P = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
               private static final android.graphics.Paint O = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
 
-              public static void draw(android.graphics.Canvas c, android.view.View view) {
+              public static void draw(android.graphics.Canvas c, final android.view.View bg, final android.view.View host) {
                   try {
-                      int w = view.getMeasuredWidth();
-                      int h = view.getMeasuredHeight();
+                      final android.view.View size = bg != null ? bg : host;
+                      int w = size.getMeasuredWidth();
+                      int h = size.getMeasuredHeight();
                       if (w <= 0 || h <= 0) return;
                       long now = android.os.SystemClock.elapsedRealtime();
                       float dt = last == 0 ? 16f : Math.min(50f, (float) (now - last));
@@ -1479,15 +1481,21 @@ jobs:
                           c.drawCircle(x[i], y[i], r[i], P);
                           c.drawCircle(x[i], y[i], r[i], O);
                       }
-                      view.invalidate();
-                      view.postInvalidateOnAnimation();
-                      android.view.ViewParent pr = view.getParent();
-                      if (pr instanceof android.view.View) {
-                          ((android.view.View) pr).postInvalidateOnAnimation();
-                      }
-                      android.view.View root = view.getRootView();
-                      if (root != null) {
-                          root.postInvalidateOnAnimation();
+                      if (!scheduled) {
+                          scheduled = true;
+                          AndroidUtilities.runOnUIThread(new Runnable() {
+                              @Override public void run() {
+                                  scheduled = false;
+                                  try {
+                                      if (bg != null) {
+                                          bg.invalidate();
+                                      }
+                                      if (host != null) {
+                                          host.invalidate();
+                                      }
+                                  } catch (Throwable ignore) {}
+                              }
+                          }, 16);
                       }
                   } catch (Throwable ignore) {}
               }
@@ -1498,7 +1506,7 @@ jobs:
           p = J + 'ui/Components/SizeNotifierFrameLayout.java'
           s = open(p, encoding='utf-8').read()
           s = s.replace(' || org.telegram.messenger.Zen.get("zen_snow", false)', '')
-          s, a = re.subn(r'(private void checkSnowflake\(Canvas canvas\) \{)', lambda m: m.group(1) + '\n if (org.telegram.messenger.Zen.get("zen_snow", false)) { org.telegram.messenger.ZenSnow.draw(canvas, this); }\n', s, count=1)
+          s, a = re.subn(r'(private void checkSnowflake\(Canvas canvas\) \{)', lambda m: m.group(1) + '\n if (org.telegram.messenger.Zen.get("zen_snow", false)) { org.telegram.messenger.ZenSnow.draw(canvas, backgroundView, this); }\n', s, count=1)
           open(p, 'w', encoding='utf-8').write(s)
           print('own snow patched:', a)
 
