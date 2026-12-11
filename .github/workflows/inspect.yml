@@ -10,25 +10,21 @@ jobs:
         run: |
           J=TMessagesProj/src/main/java/org/telegram
           f() { cut -c1-190 | fold -s -w 52; }
-          show() { awk -v a="$2" -v b="$3" 'NR>=a && NR<=b {printf "%d: %s\n", NR, $0}' "$1" | cut -c1-190 | fold -s -w 52; }
           {
-            echo "## A. getTypeface"
+            echo "## A. input field typeface"
             echo '```'
-            A=$J/messenger/AndroidUtilities.java
-            N=$(grep -n 'public static Typeface getTypeface' $A | head -1 | cut -d: -f1)
-            show $A $N $((N+22))
+            grep -n 'setTypeface\|messageEditText = new' $J/ui/Components/ChatActivityEnterView.java | f | head -10
             echo '```'
-            echo "## B. font files"
+            echo "## B. profile text typeface"
             echo '```'
-            find TMessagesProj/src/main/assets -iname '*.ttf' | head -12
+            grep -n 'setTypeface' $J/ui/ProfileActivity.java | f | head -10
             echo '```'
-            echo "## C. one built-in theme"
+            echo "## C. chat settings theme screen rows"
             echo '```'
-            T=$J/ui/ActionBar/Theme.java
-            show $T 3979 4004
+            grep -n 'Row = rowCount++\|Row = rowCount++;' $J/ui/ThemeActivity.java | f | head -24
             echo '```'
-            echo "## D. profile header"
+            echo "## D. profile TopView draw"
             echo '```'
-            grep -n 'avatarContainer\b.*= new\|topView = new\|class TopView\|backgroundColor' $J/ui/ProfileActivity.java | f | head -12
+            grep -n 'class TopView' -A12 $J/ui/ProfileActivity.java | f | head -20
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
