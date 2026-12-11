@@ -1479,7 +1479,16 @@ jobs:
                           c.drawCircle(x[i], y[i], r[i], P);
                           c.drawCircle(x[i], y[i], r[i], O);
                       }
+                      view.invalidate();
                       view.postInvalidateOnAnimation();
+                      android.view.ViewParent pr = view.getParent();
+                      if (pr instanceof android.view.View) {
+                          ((android.view.View) pr).postInvalidateOnAnimation();
+                      }
+                      android.view.View root = view.getRootView();
+                      if (root != null) {
+                          root.postInvalidateOnAnimation();
+                      }
                   } catch (Throwable ignore) {}
               }
           }
