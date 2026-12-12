@@ -8,23 +8,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: Print code
         run: |
-          J=TMessagesProj/src/main/java/org/telegram
+          J=TMessagesProj/src/main/java/org/telegram/messenger
           f() { cut -c1-190 | fold -s -w 52; }
           {
-            echo "## A. input field typeface"
+            echo "## A. UserConfig storage"
             echo '```'
-            grep -n 'setTypeface\|messageEditText = new' $J/ui/Components/ChatActivityEnterView.java | f | head -10
+            grep -n 'getSharedPreferences\|clientUserId\|public long getClientUserId\|public TLRPC.User getCurrentUser\|"user"' $J/UserConfig.java | f | head -24
             echo '```'
-            echo "## B. profile text typeface"
+            echo "## B. selectedAccount"
             echo '```'
-            grep -n 'setTypeface' $J/ui/ProfileActivity.java | f | head -10
-            echo '```'
-            echo "## C. chat settings theme screen rows"
-            echo '```'
-            grep -n 'Row = rowCount++\|Row = rowCount++;' $J/ui/ThemeActivity.java | f | head -24
-            echo '```'
-            echo "## D. profile TopView draw"
-            echo '```'
-            grep -n 'class TopView' -A12 $J/ui/ProfileActivity.java | f | head -20
+            grep -n 'selectedAccount' $J/UserConfig.java | f | head -6
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
