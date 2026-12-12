@@ -589,34 +589,11 @@ jobs:
 
           THEME = r'''package org.telegram.messenger;
 
-          import org.telegram.ui.ActionBar.Theme;
-
           public class ZenTheme {
-              private static final int[] OUT = {0, 0xFF7B4DFF, 0xFFE0489B, 0xFF1FA463, 0xFFE07A1F, 0xFF1E88D5, 0xFFD64545};
-              private static int cached = -1;
-              private static int cachedHex = 0;
-
               public static void refresh() {
-                  cached = Zen.getInt("bubble_out", 0);
-                  cachedHex = Zen.get("zen_premium", true) ? Zen.getInt("bubble_hex", 0) : 0;
               }
 
               public static int override(int key) {
-                  try {
-                      if (cached < 0) {
-                          refresh();
-                      }
-                      if (key != Theme.key_chat_outBubble && key != Theme.key_chat_outBubbleGradient1) {
-                          return 0;
-                      }
-                      if (cachedHex != 0) {
-                          return cachedHex;
-                      }
-                      if (cached <= 0 || cached >= OUT.length) {
-                          return 0;
-                      }
-                      return OUT[cached];
-                  } catch (Throwable ignore) {}
                   return 0;
               }
           }
@@ -626,31 +603,12 @@ jobs:
           GLASS = r'''package org.telegram.messenger;
 
           public class ZenGlass {
-              private static final int[] P = {0, 0xFFB07CFF, 0xFFFF6FB5, 0xFF4CE08A, 0xFFFFA44D, 0xFF4DD6FF, 0xFFFF5A5A};
-              private static final float[] F = {1f, 0.8f, 0.6f, 0.4f};
-
               public static int color(int which, int orig) {
-                  try {
-                      if (which != 0 && Zen.get("zen_premium", true)) {
-                          int h = Zen.getInt("tab_hex", 0);
-                          if (h != 0) return h;
-                      }
-                      int i = Zen.getInt("tab_color", 0);
-                      if (i <= 0 || i >= P.length || which == 0) return orig;
-                      return P[i];
-                  } catch (Throwable t) {
-                      return orig;
-                  }
+                  return orig;
               }
 
               public static float alphaFactor() {
-                  try {
-                      int i = Zen.getInt("glass_alpha", 0);
-                      if (i < 0 || i >= F.length) return 1f;
-                      return F[i];
-                  } catch (Throwable t) {
-                      return 1f;
-                  }
+                  return 1f;
               }
           }
           '''
@@ -885,6 +843,250 @@ jobs:
           '''
           open(J + 'messenger/ZenUpdate.java', 'w', encoding='utf-8').write(UPDATE)
 
+          GIFTS = r'''package org.telegram.ui;
+
+          import android.content.Context;
+          import android.content.SharedPreferences;
+          import android.view.View;
+          import android.view.ViewGroup;
+          import android.widget.EditText;
+          import android.widget.LinearLayout;
+          import android.widget.ScrollView;
+          import android.widget.TextView;
+          import android.widget.Toast;
+
+          import org.telegram.messenger.AndroidUtilities;
+          import org.telegram.messenger.ApplicationLoader;
+          import org.telegram.messenger.R;
+          import org.telegram.messenger.UserConfig;
+          import org.telegram.ui.ActionBar.ActionBar;
+          import org.telegram.ui.ActionBar.BaseFragment;
+          import org.telegram.ui.ActionBar.Theme;
+
+          public class ZenGiftsActivity extends BaseFragment {
+
+              private static final String BASE = "https://zengram-gifts.z6m74kgvfd.workers.dev";
+              private LinearLayout list;
+
+              private interface Cb {
+                  void done(String r);
+              }
+
+              private static boolean ru() {
+                  return "ru".equals(java.util.Locale.getDefault().getLanguage());
+              }
+
+              private SharedPreferences sp() {
+                  return ApplicationLoader.applicationContext.getSharedPreferences("zengram_gifts", 0);
+              }
+
+              private long uid() {
+                  try {
+                      return UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId();
+                  } catch (Throwable t) {
+                      return 0;
+                  }
+              }
+
+              private static String js(String... kv) {
+                  try {
+                      org.json.JSONObject o = new org.json.JSONObject();
+                      for (int i = 0; i + 1 < kv.length; i += 2) {
+                          o.put(kv[i], kv[i + 1]);
+                      }
+                      return o.toString();
+                  } catch (Throwable t) {
+                      return "{}";
+                  }
+              }
+
+              private static void http(final String method, final String path, final String body, final Cb cb) {
+                  new Thread(() -> {
+                      String r = "";
+                      try {
+                          java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(BASE + path).openConnection();
+                          c.setRequestMethod(method);
+                          c.setConnectTimeout(8000);
+                          c.setReadTimeout(8000);
+                          if (body != null) {
+                              c.setDoOutput(true);
+                              c.setRequestProperty("content-type", "application/json");
+                              java.io.OutputStream o = c.getOutputStream();
+                              o.write(body.getBytes("UTF-8"));
+                              o.close();
+                          }
+                          java.io.InputStream in = c.getResponseCode() < 400 ? c.getInputStream() : c.getErrorStream();
+                          java.io.BufferedReader br = new java.io.BufferedReader(new java.io.InputStreamReader(in, "UTF-8"));
+                          StringBuilder sb = new StringBuilder();
+                          String line;
+                          while ((line = br.readLine()) != null) {
+                              sb.append(line);
+                          }
+                          br.close();
+                          r = sb.toString();
+                      } catch (Throwable t) {
+                          r = "";
+                      }
+                      final String fr = r;
+                      AndroidUtilities.runOnUIThread(() -> cb.done(fr));
+                  }).start();
+              }
+
+              private TextView label(Context c, String text) {
+                  TextView t = new TextView(c);
+                  org.telegram.messenger.ZenFont.apply(t);
+                  t.setText(text);
+                  t.setTextSize(14);
+                  t.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+                  t.setPadding(AndroidUtilities.dp(21), AndroidUtilities.dp(14), AndroidUtilities.dp(21), AndroidUtilities.dp(14));
+                  return t;
+              }
+
+              private TextView button(Context c, String text, View.OnClickListener l) {
+                  TextView t = new TextView(c);
+                  org.telegram.messenger.ZenFont.apply(t);
+                  t.setText(text);
+                  t.setTextSize(16);
+                  t.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+                  t.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+                  t.setPadding(AndroidUtilities.dp(21), AndroidUtilities.dp(16), AndroidUtilities.dp(21), AndroidUtilities.dp(16));
+                  t.setOnClickListener(l);
+                  return t;
+              }
+
+              private void toast(String s) {
+                  try {
+                      Toast.makeText(ApplicationLoader.applicationContext, s, Toast.LENGTH_LONG).show();
+                  } catch (Throwable ignore) {}
+              }
+
+              private void render() {
+                  final Context c = list.getContext();
+                  list.removeAllViews();
+                  final long uid = uid();
+                  final String tokKey = "token_" + uid;
+                  final String codeKey = "code_" + uid;
+                  final String token = sp().getString(tokKey, "");
+                  if (uid == 0) {
+                      list.addView(label(c, ru() ? "Сначала войдите в аккаунт." : "Please sign in first."));
+                      return;
+                  }
+                  if (token.length() == 0) {
+                      String code = sp().getString(codeKey, "");
+                      list.addView(label(c, ru() ? "Чтобы видеть и передавать подарки, подтвердите, что это ваш аккаунт. Нажмите «Получить код» и отправьте этот код боту ZenGram Gifts в Telegram." : "To see and transfer gifts, confirm this is your account. Tap Get code and send the code to the ZenGram Gifts bot in Telegram."));
+                      if (code.length() > 0) {
+                          list.addView(label(c, (ru() ? "Ваш код: " : "Your code: ") + code));
+                      }
+                      list.addView(button(c, ru() ? "Получить код" : "Get code", v -> http("POST", "/auth/start", "{}", r -> {
+                          try {
+                              sp().edit().putString(codeKey, new org.json.JSONObject(r).getString("code")).apply();
+                              render();
+                          } catch (Throwable t) {
+                              toast(ru() ? "Сервер недоступен" : "Server unavailable");
+                          }
+                      })));
+                      if (code.length() > 0) {
+                          list.addView(button(c, ru() ? "Я отправил код, проверить" : "I sent the code, check", v -> http("POST", "/auth/check", js("code", sp().getString(codeKey, ""), "claimed_uid", String.valueOf(uid)), r -> {
+                              try {
+                                  org.json.JSONObject o = new org.json.JSONObject(r);
+                                  if (o.has("token")) {
+                                      sp().edit().putString(tokKey, o.getString("token")).remove(codeKey).apply();
+                                      render();
+                                  } else if (o.has("error")) {
+                                      toast(ru() ? "Код отправлен с другого аккаунта" : "The code was sent from another account");
+                                  } else {
+                                      toast(ru() ? "Код пока не подтверждён" : "Code not confirmed yet");
+                                  }
+                              } catch (Throwable t) {
+                                  toast(ru() ? "Ошибка проверки" : "Check failed");
+                              }
+                          })));
+                      }
+                      return;
+                  }
+                  list.addView(label(c, (ru() ? "Ваш ID: " : "Your ID: ") + uid));
+                  http("GET", "/gifts?uid=" + uid, null, r -> {
+                      try {
+                          org.json.JSONArray a = new org.json.JSONObject(r).getJSONArray("gifts");
+                          if (a.length() == 0) {
+                              list.addView(label(c, ru() ? "Подарков пока нет." : "No gifts yet."));
+                          }
+                          for (int i = 0; i < a.length(); i++) {
+                              final org.json.JSONObject g = a.getJSONObject(i);
+                              list.addView(button(c, "#" + g.getInt("number") + "  " + g.getString("title") + (ru() ? "   (нажмите, чтобы передать)" : "   (tap to transfer)"), v -> {
+                                  final EditText et = new EditText(c);
+                                  et.setHint(ru() ? "ID получателя (числа)" : "Recipient ID (digits)");
+                                  et.setSingleLine(true);
+                                  new android.app.AlertDialog.Builder(c).setTitle(ru() ? "Передать подарок" : "Transfer gift").setView(et).setPositiveButton("OK", (d, w) -> {
+                                      try {
+                                          http("POST", "/gift/transfer", js("token", token, "id", g.getString("id"), "to", et.getText().toString().trim()), r2 -> {
+                                              if (r2.length() == 0 || r2.contains("error")) {
+                                                  toast(ru() ? "Не удалось передать" : "Transfer failed");
+                                              } else {
+                                                  render();
+                                              }
+                                          });
+                                      } catch (Throwable t) {
+                                          toast("Error");
+                                      }
+                                  }).setNegativeButton(ru() ? "Отмена" : "Cancel", null).show();
+                              }));
+                          }
+                      } catch (Throwable t) {
+                          list.addView(label(c, ru() ? "Не удалось загрузить подарки." : "Could not load gifts."));
+                      }
+                  });
+                  if (uid == 8492204695L) {
+                      list.addView(button(c, ru() ? "Выдать подарок (админ)" : "Mint gift (admin)", v -> {
+                          LinearLayout box = new LinearLayout(c);
+                          box.setOrientation(LinearLayout.VERTICAL);
+                          final EditText k = new EditText(c);
+                          k.setHint("ADMIN_KEY");
+                          final EditText ti = new EditText(c);
+                          ti.setHint(ru() ? "Название" : "Title");
+                          final EditText to = new EditText(c);
+                          to.setHint(ru() ? "ID получателя" : "Recipient ID");
+                          box.addView(k);
+                          box.addView(ti);
+                          box.addView(to);
+                          new android.app.AlertDialog.Builder(c).setTitle(ru() ? "Выдать подарок" : "Mint gift").setView(box).setPositiveButton("OK", (d, w) -> http("POST", "/gift/mint", js("admin", k.getText().toString().trim(), "title", ti.getText().toString().trim(), "uid", to.getText().toString().trim()), r3 -> {
+                              toast(r3.length() == 0 ? "Error" : r3);
+                              render();
+                          })).setNegativeButton(ru() ? "Отмена" : "Cancel", null).show();
+                      }));
+                  }
+                  list.addView(button(c, ru() ? "Выйти из подарков" : "Log out of gifts", v -> {
+                      sp().edit().remove(tokKey).remove(codeKey).apply();
+                      render();
+                  }));
+              }
+
+              @Override
+              public View createView(Context context) {
+                  actionBar.setBackButtonImage(R.drawable.ic_ab_back);
+                  actionBar.setAllowOverlayTitle(true);
+                  actionBar.setTitle(ru() ? "Подарки ZenGram" : "ZenGram gifts");
+                  actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
+                      @Override
+                      public void onItemClick(int id) {
+                          if (id == -1) {
+                              finishFragment();
+                          }
+                      }
+                  });
+                  ScrollView scroll = new ScrollView(context);
+                  scroll.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray));
+                  list = new LinearLayout(context);
+                  list.setOrientation(LinearLayout.VERTICAL);
+                  scroll.addView(list, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                  fragmentView = scroll;
+                  render();
+                  return fragmentView;
+              }
+          }
+          '''
+          open(J + 'ui/ZenGiftsActivity.java', 'w', encoding='utf-8').write(GIFTS)
+
           SETTINGS = r'''package org.telegram.ui;
 
           import android.content.Context;
@@ -901,7 +1103,6 @@ jobs:
           import org.telegram.messenger.ZenGramBadge;
           import org.telegram.messenger.ZenNick;
           import org.telegram.messenger.ZenSecure;
-          import org.telegram.messenger.ZenTheme;
           import org.telegram.messenger.ZenUpdate;
           import org.telegram.messenger.browser.Browser;
           import org.telegram.ui.ActionBar.ActionBar;
@@ -982,7 +1183,6 @@ jobs:
                       boolean n = !cell.isChecked();
                       cell.setChecked(n);
                       Zen.set(key, n);
-                      ZenTheme.refresh();
                   });
                   list.addView(cell, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
               }
@@ -992,30 +1192,9 @@ jobs:
                   b.setOnClickListener(v -> {
                       int n = (Zen.getInt(key, 0) + 1) % names.length;
                       Zen.setInt(key, n);
-                      ZenTheme.refresh();
                       b.setText(prefix + names[n]);
                   });
                   list.addView(b);
-              }
-
-              private void hexDialog(final Context c, final String key, final String title) {
-                  final android.widget.EditText et = new android.widget.EditText(c);
-                  et.setHint("#7B4DFF");
-                  et.setSingleLine(true);
-                  new android.app.AlertDialog.Builder(c).setTitle(title).setView(et).setPositiveButton("OK", (d, w) -> {
-                      try {
-                          String t = et.getText().toString().trim();
-                          if (!t.startsWith("#")) {
-                              t = "#" + t;
-                          }
-                          int col = android.graphics.Color.parseColor(t) | 0xFF000000;
-                          Zen.setInt(key, col);
-                          ZenTheme.refresh();
-                          Toast.makeText(c, ru() ? "Цвет сохранён. Перезапустите приложение." : "Color saved. Restart the app.", Toast.LENGTH_LONG).show();
-                      } catch (Throwable e) {
-                          Toast.makeText(c, ru() ? "Неверный код. Пример: #7B4DFF" : "Invalid code. Example: #7B4DFF", Toast.LENGTH_LONG).show();
-                      }
-                  }).setNegativeButton(ru() ? "Отмена" : "Cancel", null).show();
               }
 
               private void folder(Context c, LinearLayout list, String title, String sub, final int sec) {
@@ -1041,7 +1220,7 @@ jobs:
               public View createView(Context context) {
                   actionBar.setBackButtonImage(R.drawable.ic_ab_back);
                   actionBar.setAllowOverlayTitle(true);
-                  String[] titles = ru() ? new String[]{"Настройки ZenGram", "Обновления", "Интерфейс", "Сообщения", "Защита", "Ghost Mode", "О ZenGram", "Zen Premium"} : new String[]{"ZenGram settings", "Updates", "Interface", "Messages", "Protection", "Ghost Mode", "About ZenGram", "Zen Premium"};
+                  String[] titles = ru() ? new String[]{"Настройки ZenGram", "Обновления", "Интерфейс", "Сообщения", "Защита", "Ghost Mode", "О ZenGram", "Ник"} : new String[]{"ZenGram settings", "Updates", "Interface", "Messages", "Protection", "Ghost Mode", "About ZenGram", "Nick style"};
                   actionBar.setTitle(titles[section >= 0 && section < titles.length ? section : 0]);
                   actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
                       @Override
@@ -1061,27 +1240,15 @@ jobs:
 
                   if (section == 0) {
                       list.addView(label(context, ru() ? "Разделы" : "Sections"));
-                      folder(context, list, "Zen Premium", ru() ? "Свои цвета и стиль ника" : "Custom colors and nick style", 7);
+                      list.addView(button(context, ru() ? "Подарки ZenGram  ›" : "ZenGram gifts  ›", v -> presentFragment(new ZenGiftsActivity())));
+                      folder(context, list, ru() ? "Ник" : "Nick style", ru() ? "Переливающийся ник для пользователей ZenGram" : "Shimmering nick for ZenGram users", 7);
                       folder(context, list, ru() ? "Обновления" : "Updates", ru() ? "Проверка и страница версий" : "Check and releases page", 1);
-                      folder(context, list, ru() ? "Интерфейс" : "Interface", ru() ? "Цвета, стекло, снег, шрифты, истории, меню" : "Colors, glass, snow, fonts, stories, menu", 2);
+                      folder(context, list, ru() ? "Интерфейс" : "Interface", ru() ? "Снег, шрифт, истории, меню" : "Snow, font, stories, menu", 2);
                       folder(context, list, ru() ? "Сообщения" : "Messages", ru() ? "Удалённые сообщения" : "Deleted messages", 3);
                       folder(context, list, ru() ? "Защита" : "Protection", ru() ? "Скриншоты и запись экрана" : "Screenshots and screen recording", 4);
                       folder(context, list, "Ghost Mode", ru() ? "Статусы и прочтения" : "Statuses and read marks", 5);
                       folder(context, list, ru() ? "О ZenGram" : "About ZenGram", ru() ? "Версия и создатель" : "Version and creator", 6);
                   } else if (section == 7) {
-                      list.addView(label(context, "Zen Premium"));
-                      toggle(context, list, ru() ? "Включить Zen Premium" : "Enable Zen Premium", "zen_premium", true);
-                      list.addView(label(context, ru() ? "Свои цвета (применяются после перезапуска)" : "Custom colors (apply after restart)"));
-                      list.addView(button(context, ru() ? "Свой цвет моих сообщений (HEX)" : "Custom my messages color (HEX)", v -> hexDialog(ctx, "bubble_hex", ru() ? "Цвет моих сообщений" : "My messages color")));
-                      list.addView(button(context, ru() ? "Свой цвет нижней панели (HEX)" : "Custom bottom bar color (HEX)", v -> hexDialog(ctx, "tab_hex", ru() ? "Цвет нижней панели" : "Bottom bar color")));
-                      list.addView(button(context, ru() ? "Сбросить свои цвета" : "Reset custom colors", v -> {
-                          Zen.setInt("bubble_hex", 0);
-                          Zen.setInt("tab_hex", 0);
-                          ZenTheme.refresh();
-                          Toast.makeText(ctx, ru() ? "Свои цвета сброшены. Перезапустите приложение." : "Custom colors reset. Restart the app.", Toast.LENGTH_LONG).show();
-                      }));
-                      list.addView(label(context, ru() ? "Zen Premium бесплатный и работает только на вашем телефоне. Он не включает настоящий Telegram Premium и не даёт серверных функций. Примеры кодов: #7B4DFF, #E0489B, #1FA463." : "Zen Premium is free and works only on your phone. It does not enable real Telegram Premium or any server features. Examples: #7B4DFF, #E0489B, #1FA463."));
-
                       list.addView(label(context, ru() ? "Стиль ника (его видят пользователи ZenGram)" : "Nick style (seen by ZenGram users)"));
                       final String[] ns = ru() ? new String[]{"Нет", "Радуга", "Серо-белый", "Неон", "Огонь", "Лёд", "Фиолетовый", "Золото"} : new String[]{"None", "Rainbow", "Gray-white", "Neon", "Fire", "Ice", "Violet", "Gold"};
                       final String npre = ru() ? "Стиль: " : "Style: ";
@@ -1119,7 +1286,7 @@ jobs:
                           }
                       }));
                       toggle(context, list, ru() ? "Показывать стили ников других" : "Show nick styles of others", "nick_styles", true);
-                      list.addView(label(context, ru() ? "Как включить: выберите стиль, нажмите «Скопировать код стиля», откройте Настройки, Изменить профиль и вставьте код в конец имени (он невидимый). Потом нажмите «Проверить моё имя». Другие пользователи ZenGram увидят ваше имя переливающимся в списке чатов и в группах. В обычном Telegram имя выглядит как раньше." : "How to enable: choose a style, tap Copy style code, open Settings, Edit profile and paste the code at the end of your name (it is invisible). Then tap Check my name. Other ZenGram users will see your name shimmering in the chat list and in groups. In regular Telegram the name looks as before."));
+                      list.addView(label(context, ru() ? "Как включить: выберите стиль, нажмите «Скопировать код стиля», откройте Настройки, Изменить профиль и вставьте код в конец имени (он невидимый). Другие пользователи ZenGram увидят ваше имя переливающимся. В обычном Telegram имя выглядит как раньше." : "How to enable: choose a style, tap Copy style code, open Settings, Edit profile and paste the code at the end of your name (it is invisible). Other ZenGram users will see your name shimmering. In regular Telegram the name looks as before."));
                   } else if (section == 1) {
                       list.addView(label(context, ru() ? "Обновления" : "Updates"));
                       toggle(context, list, ru() ? "Проверять обновления" : "Check for updates", "update_check", true);
@@ -1130,24 +1297,12 @@ jobs:
                       });
                       list.addView(chk);
                       list.addView(button(context, ru() ? "Страница версий на GitHub" : "Releases page on GitHub", v -> Browser.openUrl(ctx, "https://github.com/9955fr8chd-sys/ZenGram/releases/latest")));
-                      list.addView(label(context, ru() ? "Долгое нажатие на «Проверить обновление сейчас» показывает пример окна обновления." : "Long press on the check button shows a preview of the update window."));
                   } else if (section == 2) {
                       list.addView(label(context, ru() ? "Интерфейс (применяется после перезапуска)" : "Interface (applies after restart)"));
                       toggle(context, list, ru() ? "Снег на экране" : "Snow effect", "zen_snow", false);
                       toggle(context, list, ru() ? "Скрыть полосу историй" : "Hide stories bar", "hide_stories", false);
                       toggle(context, list, ru() ? "Скрыть Premium, Business и подарок в настройках" : "Hide Premium, Business and gift in settings", "hide_premium_menu", false);
-                      cycle(context, list, ru() ? "Цвет нижней панели: " : "Bottom bar color: ", ru() ? new String[]{"Стандартный", "Фиолетовый", "Розовый", "Зелёный", "Оранжевый", "Голубой", "Красный"} : new String[]{"Default", "Purple", "Pink", "Green", "Orange", "Cyan", "Red"}, "tab_color");
-                      cycle(context, list, ru() ? "Прозрачность стеклянных элементов: " : "Glass transparency: ", ru() ? new String[]{"обычная", "+20%", "+40%", "+60%"} : new String[]{"normal", "+20%", "+40%", "+60%"}, "glass_alpha");
-                      cycle(context, list, ru() ? "Цвет моих сообщений: " : "My messages color: ", ru() ? new String[]{"Стандартный", "Фиолетовый", "Розовый", "Зелёный", "Оранжевый", "Синий", "Красный"} : new String[]{"Default", "Purple", "Pink", "Green", "Orange", "Blue", "Red"}, "bubble_out");
-                      list.addView(button(context, ru() ? "Сбросить оформление" : "Reset style", v -> {
-                          Zen.setInt("tab_color", 0);
-                          Zen.setInt("bubble_out", 0);
-                          Zen.setInt("glass_alpha", 0);
-                          Zen.setInt("bubble_hex", 0);
-                          Zen.setInt("tab_hex", 0);
-                          ZenTheme.refresh();
-                          Toast.makeText(ctx, ru() ? "Оформление сброшено. Перезапустите приложение." : "Style reset. Restart the app.", Toast.LENGTH_LONG).show();
-                      }));
+                      cycle(context, list, ru() ? "Шрифт: " : "Font: ", ru() ? new String[]{"Стандартный", "Montserrat", "Nunito", "Rubik", "Comfortaa", "Raleway", "Lobster", "JetBrains Mono", "Caveat"} : new String[]{"Default", "Montserrat", "Nunito", "Rubik", "Comfortaa", "Raleway", "Lobster", "JetBrains Mono", "Caveat"}, "font_style");
                   } else if (section == 3) {
                       list.addView(label(context, ru() ? "Удалённые сообщения" : "Deleted messages"));
                       toggle(context, list, ru() ? "Не удалять у меня сообщения, удалённые собеседником" : "Keep messages deleted by the other side", "keep_deleted", false);
@@ -1175,7 +1330,6 @@ jobs:
                       toggle(context, list, ru() ? "Не отмечать сообщения прочитанными" : "Do not mark messages as read", "ghost_read", false);
                       toggle(context, list, ru() ? "Скрывать «печатает» и запись голосового" : "Hide typing and voice recording", "ghost_typing", false);
                       toggle(context, list, ru() ? "Смотреть истории без отметки" : "View stories without a view mark", "ghost_stories", false);
-                      list.addView(label(context, ru() ? "Ghost Mode работает не на 100%: часть статусов сервер Telegram выставляет сам. Функция идёт вразрез с рекомендациями Telegram API, включайте на свой риск." : "Ghost Mode is not 100% effective: some statuses are set by Telegram servers. It goes against Telegram API guidelines, use at your own risk."));
                   } else {
                       list.addView(label(context, ru() ? "О ZenGram" : "About ZenGram"));
                       list.addView(button(context, ru() ? "Создатель: @c1csy" : "Creator: @c1csy", v -> Browser.openUrl(ctx, "https://t.me/c1csy")));
@@ -1538,7 +1692,7 @@ jobs:
           open(p, 'w', encoding='utf-8').write(s)
           print('dialog name styled early:', d)
           PY
-      - name: Fonts and presets
+      - name: Fonts
         run: |
           A=TMessagesProj/src/main/assets/fonts
           mkdir -p $A
@@ -1556,7 +1710,7 @@ jobs:
           done
           echo "fonts available: $AV"
           AV="$AV" python3 - <<'PY'
-          import os
+          import os, re
           J = 'TMessagesProj/src/main/java/org/telegram/'
           av = os.environ.get('AV', ',')
           FONT = r'''package org.telegram.messenger;
@@ -1617,54 +1771,23 @@ jobs:
           open(p, 'w', encoding='utf-8').write(s)
           print('getTypeface patched:', min(n, 1))
 
-          import re
           p = J + 'ui/ActionBar/Theme.java'
           s = open(p, encoding='utf-8').read()
           s, mf = re.subn(r'(chat_msgTextPaint\s*=\s*new\s+TextPaint\([^;]*\);)', lambda m: m.group(1) + ' org.telegram.messenger.ZenFont.paint(chat_msgTextPaint);', s)
           open(p, 'w', encoding='utf-8').write(s)
           print('message font patched:', mf)
 
-          p = J + 'ui/ZenSettingsActivity.java'
+          p = J + 'ui/Components/ChatActivityEnterView.java'
           s = open(p, encoding='utf-8').read()
-          f1 = s.count('TextView t = new TextView(c);') + s.count('TextView s = new TextView(c);')
-          s = s.replace('TextView t = new TextView(c);', 'TextView t = new TextView(c); org.telegram.messenger.ZenFont.apply(t);')
-          s = s.replace('TextView s = new TextView(c);', 'TextView s = new TextView(c); org.telegram.messenger.ZenFont.apply(s);')
-          print('settings font applied to views:', f1)
-
-          anchor = 'list.addView(button(context, ru() ? "Сбросить оформление" : "Reset style", v -> {'
-          add = r'''cycle(context, list, ru() ? "Шрифт: " : "Font: ", ru() ? new String[]{"Стандартный", "Montserrat", "Nunito", "Rubik", "Comfortaa", "Raleway", "Lobster", "JetBrains Mono", "Caveat"} : new String[]{"Default", "Montserrat", "Nunito", "Rubik", "Comfortaa", "Raleway", "Lobster", "JetBrains Mono", "Caveat"}, "font_style");
-                      final String[] pn = ru() ? new String[]{"Зимнее (голубое, снег, Nunito)", "Закат (оранжевое, Raleway)", "Неон (бирюзовый и фиолетовый, Comfortaa)"} : new String[]{"Winter (blue, snow, Nunito)", "Sunset (orange, Raleway)", "Neon (cyan and violet, Comfortaa)"};
-                      list.addView(button(context, ru() ? "Готовое оформление (нажимайте по кругу)" : "Preset (tap to cycle)", v -> {
-                          int k = Zen.getInt("preset_i", 0) % 3;
-                          if (k == 0) {
-                              Zen.setInt("tab_hex", 0xFF4DB8FF);
-                              Zen.setInt("bubble_hex", 0xFF2B6CB0);
-                              Zen.setInt("glass_alpha", 1);
-                              Zen.setInt("font_style", 2);
-                              Zen.set("zen_snow", true);
-                          } else if (k == 1) {
-                              Zen.setInt("tab_hex", 0xFFFF7A3D);
-                              Zen.setInt("bubble_hex", 0xFFD9531E);
-                              Zen.setInt("glass_alpha", 0);
-                              Zen.setInt("font_style", 5);
-                              Zen.set("zen_snow", false);
-                          } else {
-                              Zen.setInt("tab_hex", 0xFF00F5FF);
-                              Zen.setInt("bubble_hex", 0xFF9B1BFF);
-                              Zen.setInt("glass_alpha", 2);
-                              Zen.setInt("font_style", 4);
-                              Zen.set("zen_snow", false);
-                          }
-                          Zen.set("zen_premium", true);
-                          Zen.setInt("preset_i", k + 1);
-                          ZenTheme.refresh();
-                          Toast.makeText(ctx, (ru() ? "Применено: " : "Applied: ") + pn[k] + (ru() ? ". Перезапустите приложение." : ". Restart the app."), Toast.LENGTH_LONG).show();
-                      }));
-                      '''
-          c = s.count(anchor)
-          s = s.replace(anchor, add + anchor, 1)
+          s, inp = re.subn(r'(messageEditText\.setTextSize\(TypedValue\.COMPLEX_UNIT_DIP,[^;]*\);)', lambda m: m.group(1) + ' org.telegram.messenger.ZenFont.apply(messageEditText);', s, count=1)
           open(p, 'w', encoding='utf-8').write(s)
-          print('settings fonts and presets patched:', min(c, 1))
+          print('input field font patched:', inp)
+
+          p = J + 'ui/ProfileActivity.java'
+          s = open(p, encoding='utf-8').read()
+          s, pf = re.subn(r'nameTextView\.setTypeface\(AndroidUtilities\.bold\(\)\);', 'nameTextView.setTypeface(AndroidUtilities.bold()); { android.graphics.Typeface zf = org.telegram.messenger.ZenFont.face(); if (zf != null) { nameTextView.setTypeface(zf); } }', s, count=1)
+          open(p, 'w', encoding='utf-8').write(s)
+          print('profile name font patched:', pf)
           PY
       - name: Build
         env:
